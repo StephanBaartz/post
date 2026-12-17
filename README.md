@@ -113,7 +113,8 @@ npx playwright-core install chromium
 node tuta/bruecke.mjs        # als Dienst: beispiele/post-tuta.service
 ```
 
-Danach in Post die Tuta-Kachel wählen. Stand: Lesen, Markieren und Verschieben gehen; Senden über Tuta noch nicht. Die Brücke
+Danach in Post die Tuta-Kachel wählen. Lesen, Senden (auch Antworten in der Unterhaltung und Anhänge bis 20 MB), Markieren und Verschieben
+gehen. An fremde Adressen sendet Tuta unverschlüsselt wie eine normale E-Mail, an Tuta-Adressen verschlüsselt. Die Brücke
 hängt an Tutas Web-App und kann nach deren Updates Anpassungen brauchen.
 
 **Wegwerf-Adressen:** laufen über die offene Schnittstelle von mail.tm, nur Empfang.

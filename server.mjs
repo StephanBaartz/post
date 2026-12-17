@@ -124,7 +124,7 @@ const zahlen = (l, max = 2000) => { if (!Array.isArray(l)) throw fehler(400, 'Un
 function kontoOeffentlich(k) {
   return { id: k.id, adresse: k.adresse, anzeigename: k.anzeigename, bezeichnung: k.bezeichnung, farbe: k.farbe, anbieter: k.anbieter, aliasse: JSON.parse(k.aliasse || '[]'),
     signatur: k.signatur, aktiv: !!k.aktiv, mitteilungen: !!k.mitteilungen, imap_host: k.imap_host, imap_port: k.imap_port, imap_tls: k.imap_tls, smtp_host: k.smtp_host,
-    smtp_port: k.smtp_port, smtp_tls: k.smtp_tls, benutzer: k.benutzer, oauth: ['wegwerf', 'tuta'].includes(k.anbieter) ? false : ZU.istOauth(k), nurEmpfang: ['wegwerf', 'tuta'].includes(k.anbieter), ...A.zustand(k.id) };
+    smtp_port: k.smtp_port, smtp_tls: k.smtp_tls, benutzer: k.benutzer, oauth: ['wegwerf', 'tuta'].includes(k.anbieter) ? false : ZU.istOauth(k), nurEmpfang: k.anbieter === 'wegwerf', ...A.zustand(k.id) };
 }
 const FARBEN = ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa', '#ffcc00', '#a2845e'];
 async function kontoAnlegen(b) {
@@ -746,7 +746,7 @@ const server = http.createServer(async (req, res) => {
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, adresse, String(b.anzeigename || r.name || '').slice(0, 100), 'Tuta', '#a01e20', 'tuta', 'tuta', 0, 0, 'tuta', 0, 0, adresse, G.verschluesseln('tuta-sitzung-im-brueckenbrowser'),
         JSON.stringify((r.aliasse || []).map(a => ({ adresse: a, name: '' }))), n, Date.now());
       const id = Number(x.lastInsertRowid); A.kontoStarten(id);
-      return ok({ id, nurEmpfang: true });
+      return ok({ id });
     }
     if (p === '/api/wegwerf' && M === 'POST') { const b = await koerper(req); if (S.eine("SELECT count(*) AS n FROM konten WHERE anbieter='wegwerf'").n >= 20) throw fehler(400, 'Mehr als 20 Wegwerf-Adressen gleichzeitig gehen nicht – lösch erst alte.'); return ok(await WE.anlegen(b.name)); }
     if (p === '/api/konto/uebernehmen' && M === 'POST') {

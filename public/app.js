@@ -150,7 +150,7 @@ function seitenleiste() {
         p.addEventListener('contextmenu', e => { e.preventDefault(); ordnerMenue(e, o, k); });
         ablageZiel(p, o.id); zeilen.push(p);
       }
-      if (!k.nurEmpfang) zeilen.push(el('div', { class: 'sl-punkt sl-ordner sl-neu', onclick: async () => { const n = await eingeben('Neuer Ordner', '', { platzhalter: 'Name' }); if (n) { try { const r = await api('/api/ordner', { daten: { konto: k.id, name: n } }); Z.start.ordner = r.ordner; seitenleiste(); } catch (x) { fehler(x); } } } }, bild('plus', 'leer'), el('span', { class: 'sl-name', text: 'Neuer Ordner' })));
+      if (!k.nurEmpfang && k.anbieter !== 'tuta') zeilen.push(el('div', { class: 'sl-punkt sl-ordner sl-neu', onclick: async () => { const n = await eingeben('Neuer Ordner', '', { platzhalter: 'Name' }); if (n) { try { const r = await api('/api/ordner', { daten: { konto: k.id, name: n } }); Z.start.ordner = r.ordner; seitenleiste(); } catch (x) { fehler(x); } } } }, bild('plus', 'leer'), el('span', { class: 'sl-name', text: 'Neuer Ordner' })));
     }
     liste.append(el('div', { class: 'sl-karte' }, zeilen));
   }

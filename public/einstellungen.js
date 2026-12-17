@@ -233,7 +233,7 @@ export function kontoAssistent({ erstes = false, fertig, direkt } = {}) {
     let stufe = '';
     inhalt.replaceChildren(el('div', { class: 'ass-kopf' }, kachelBild(a, 48), el('div', {}, el('b', { text: 'Tuta Mail' }), el('small', { text: 'über Tutas eigene App auf dem Server' })), el('button', { class: 'taste klein', text: 'Zurück', onclick: () => start() })),
       tutaDa ? null : el('div', { class: 'hinweis-box fehler', text: 'Die Tuta-Brücke läuft gerade nicht auf dem Server.' }),
-      el('ol', { class: 'ass-schritte' }, el('li', { text: 'Mit deinem normalen Tuta-Login anmelden' }), el('li', { text: 'Auf dem Server bleibt Tutas Web-App in einem unsichtbaren Browser angemeldet; das Passwort wird bei Post nicht gespeichert' }), el('li', { text: 'Zuerst nur Lesen, Sortieren und Löschen – Senden über Tuta folgt' })),
+      el('ol', { class: 'ass-schritte' }, el('li', { text: 'Mit deinem normalen Tuta-Login anmelden' }), el('li', { text: 'Auf dem Server bleibt Tutas Web-App in einem unsichtbaren Browser angemeldet; das Passwort wird bei Post nicht gespeichert' }), el('li', { text: 'Lesen, Senden, Verschieben und Löschen gehen wie bei den anderen Konten' })),
       el('div', { class: 'frage' }, adr), el('div', { class: 'frage' }, zeile), codeFrage, box, weiter);
     weiter.onclick = async () => {
       if (!stufe && (!adr.value.trim() || !pw.value)) { (adr.value.trim() ? pw : adr).focus(); return; }

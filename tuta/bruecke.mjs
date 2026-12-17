@@ -146,6 +146,26 @@ const IN_SEITE = () => {
       let s = ''; const u = df.data; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
       return { name: df.name, typ: df.mimeType, b64: btoa(s) };
     },
+    // Senden über Tutas eigenes Schreib-Modell: neue Mail oder Antwort/Weiterleitung (dann hängt Tuta sie an die Unterhaltung).
+    // An fremde Adressen geht die Mail unverschlüsselt wie eine normale E-Mail, an Tuta-Adressen verschlüsselt Tuta von selbst.
+    async senden(p) {
+      const d = await L().mailboxModel.getUserMailboxDetails(); const eig = await L().mailboxModel.getMailboxProperties(d.mailboxGroupRoot);
+      const modell = await L().sendMailModel(d, eig);
+      const empf = l => (l || []).filter(e => e && e.address).map(e => ({ address: String(e.address).trim().toLowerCase(), name: e.name || null }));
+      const an = { to: empf(p.an), cc: empf(p.cc), bcc: empf(p.bcc) };
+      const dateien = (p.anhaenge || []).map(a => { const roh = atob(a.b64); const u = new Uint8Array(roh.length); for (let i = 0; i < roh.length; i++) u[i] = roh.charCodeAt(i);
+        return { _type: 'DataFile', name: a.name || 'Anhang', mimeType: a.typ || 'application/octet-stream', data: u, size: u.byteLength, id: undefined, cid: undefined }; });
+      let vorher = null; if (p.antwortAuf) vorher = await L().mailModel.loadMail(p.antwortAuf.split('/')).catch(() => null);
+      try {
+        if (vorher) await modell.initAsResponse({ previousMail: vorher, conversationType: p.art === 'weiter' ? '2' : '1', senderMailAddress: p.von, recipients: an, attachments: dateien, subject: p.betreff || '', bodyText: p.html || '', replyTos: [] }, new Map());
+        else await modell.initWithTemplate(an, p.betreff || '', p.html || '', dateien, false, p.von);
+        await modell.waitForResolvedRecipients();
+        if (modell.containsExternalRecipients()) modell.setConfidential(false);
+        const r = await modell.send('0', () => Promise.resolve(true), (_, lauf) => lauf);
+        if (!r || !r.success) throw new Error('Tuta hat die Mail nicht angenommen');
+        return { ok: true, von: modell.getSender() };
+      } finally { try { modell.dispose(); } catch {} }
+    },
     async gelesen(ids, gelesen) { await L().mailModel.markMails(ids.map(i => i.split('/')), !gelesen); return true; },
     async verschieben(ids, rolle) {
       const ART = { inbox: '1', sent: '2', trash: '3', archive: '4', junk: '5', drafts: '6' };
