@@ -1,0 +1,19 @@
+# /etc/systemd/system/post.service – Benutzer und Pfade anpassen, dann: sudo systemctl enable --now post
+[Unit]
+Description=Post (eigener Mail-Client)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=post
+Group=post
+WorkingDirectory=/opt/post
+Environment=PORT=8783 TZ=Europe/Berlin
+ExecStart=/usr/bin/node server.mjs
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,20 @@
+# /etc/systemd/system/post-tuta.service – nur nötig für Tuta-Konten. Benutzer und Pfade wie bei post.service.
+[Unit]
+Description=Tuta-Brücke für Post (unsichtbarer Browser mit Tutas Web-App, nur 127.0.0.1:11190)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=post
+Group=post
+WorkingDirectory=/opt/post
+Environment=TZ=Europe/Berlin HOME=/opt/post
+ExecStart=/usr/bin/node tuta/bruecke.mjs
+Restart=always
+RestartSec=5
+MemoryMax=1200M
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Post</title>
+<meta name="description" content="Eigener Mail-Client">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Post">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/post.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/app.css?v=__V__">
+__KLICKWEG__
+<script src="/thema.js?v=__V__"></script>
+<!-- ohne ?v: die anderen Module holen app.js unter genau dieser Adresse; mit ?v lief die App doppelt -->
+<script type="module" src="/app.js"></script>
+<!-- ios-kopf: Anfang --><script src="/ios-kopf.js?v=__V__" defer></script><!-- ios-kopf: Ende -->
+</head>
+<body>
+<div id="app"><div class="laden-punkt"></div></div>
+<div id="meldungen" role="status" aria-live="polite"></div>
+</body>
+</html>

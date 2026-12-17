@@ -1,0 +1,5 @@
+node_modules/
+daten/
+test/daten/
+__pycache__/
+*.pyc

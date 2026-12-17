@@ -1,0 +1,17 @@
+{
+  "name": "Post",
+  "short_name": "Post",
+  "description": "Eigener Mail-Client",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f5f7",
+  "theme_color": "#f5f5f7",
+  "icons": [
+    { "src": "/icons/post-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/post-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/post-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/post.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
