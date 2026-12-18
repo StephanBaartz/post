@@ -760,7 +760,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/wegwerf' && M === 'POST') { const b = await koerper(req); if (S.eine("SELECT count(*) AS n FROM konten WHERE anbieter='wegwerf'").n >= 20) throw fehler(400, 'Mehr als 20 Wegwerf-Adressen gleichzeitig gehen nicht – lösch erst alte.'); return ok(await WE.anlegen(b.name, { notiz: b.notiz, domain: b.domain })); }
     // Wegwerf-Adressen verwalten (18.12.2026): Liste, Endungen, Zugang für den Web-Login, Notiz, Abholen pausieren
-    if (p === '/api/wegwerf' && M === 'GET') { let endungen = []; try { endungen = await WE.domains(); } catch {} return ok({ liste: WE.liste(), endungen }); }
+    if (p === '/api/wegwerf' && M === 'GET') { let endungen = []; try { endungen = await WE.domains(); } catch {} return ok({ liste: WE.liste(), endungen, weg: WE.weg() }); }
+    if (p === '/api/wegwerf/weg' && M === 'GET') return ok(await WE.wegPruefen());
     if ((m = /^\/api\/wegwerf\/(\d+)\/zugang$/.exec(p)) && M === 'GET') return ok(WE.zugang(+m[1]));
     if ((m = /^\/api\/wegwerf\/(\d+)$/.exec(p)) && M === 'PUT') { const b = await koerper(req); WE.aendern(+m[1], { notiz: b.notiz, aktiv: b.aktiv }); return ok({ liste: WE.liste() }); }
     if (p === '/api/konto/uebernehmen' && M === 'POST') {

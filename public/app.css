@@ -839,3 +839,6 @@ a.taste { text-decoration: none; }
   font: 750 24px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .08em; cursor: copy; }
 .ww-link { display: inline-flex; gap: 4px; align-items: center; max-width: 100%; }
 .ww-link .taste { overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.ww-weg { margin: 0; font-size: 13.5px; color: var(--text-2); }
+.ww-weg.gut { color: var(--gruen); font-weight: 600; }
+.ww-weg.schlecht { color: var(--gefahr); font-weight: 600; }

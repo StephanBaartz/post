@@ -61,8 +61,15 @@ export function neueAdresse() {
 export function verwalten() {
   const suche = el('input', { class: 'eingabe', type: 'search', placeholder: 'Suchen (Adresse oder Notiz)' });
   const liste = el('div', { class: 'ww-liste' }, el('div', { class: 'laden-punkt' }));
-  const inhalt = el('div', { class: 'ww-verwalten' }, el('div', { class: 'ww-reihe' }, suche, el('button', { class: 'taste primaer', onclick: () => { b.zu(); neueAdresse(); } }, sym('plus', 14), 'Neue Adresse')), liste,
+  const wegZeile = el('p', { class: 'ww-weg', text: 'Verbindung wird geprüft …' });
+  const inhalt = el('div', { class: 'ww-verwalten' }, el('div', { class: 'ww-reihe' }, suche, el('button', { class: 'taste primaer', onclick: () => { b.zu(); neueAdresse(); } }, sym('plus', 14), 'Neue Adresse')), wegZeile, liste,
     el('p', { class: 'ww-hinweis', text: HINWEIS }));
+  // Weg zum Dienst: über Tor (Normalfall) oder direkt (nur Tests). Ohne Tor wird nicht abgerufen.
+  api('/api/wegwerf/weg').then(w => {
+    wegZeile.className = 'ww-weg' + (w.tor && w.ok ? ' gut' : w.tor ? ' schlecht' : '');
+    wegZeile.textContent = !w.tor ? 'Verbindung direkt (ohne Tor).' : w.ok ? `🧅 Über Tor: mail.tm sieht nur einen Tor-Ausgang${w.ip ? ' (gerade ' + w.ip + ')' : ''}, nie die Adresse deines Servers.`
+      : '⚠️ Tor ist gerade nicht erreichbar. Neue Adressen und Abrufe warten, bis Tor wieder da ist. Direkt wird nie gefragt.';
+  }).catch(() => { wegZeile.textContent = ''; });
   const b = blatt('Wegwerf-Adressen', inhalt, { beimSchliessen: () => neuLaden() });
   let daten = [];
   const zeichnen = () => {
