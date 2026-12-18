@@ -1,6 +1,6 @@
 {
   "name": "post",
-  "version": "2.9.0",
+  "version": "2.11.0",
   "description": "Eigener Mail-Client als Web-App für den eigenen Server",
   "scripts": {
     "start": "node server.mjs"

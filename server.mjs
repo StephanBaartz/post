@@ -597,9 +597,19 @@ function statisch(req, res, p) {
 }
 const bildCache = new Map();
 
+// Langsame Anfragen und Hänger des Servers merken (18.12.2026): daten/langsam.log, nur Pfad (Zahlen ersetzt) und Dauer,
+// damit sich unterscheiden lässt, ob der Server hing oder die Verbindung (Tailscale nach dem Aufwachen) langsam war.
+const LANGSAM = path.join(DATEN, 'langsam.log');
+function langsamMerken(zeile) {
+  try { if ((fs.statSync(LANGSAM, { throwIfNoEntry: false })?.size || 0) > 512 * 1024) fs.renameSync(LANGSAM, LANGSAM + '.1'); } catch {}
+  fs.appendFile(LANGSAM, new Date().toISOString() + ' ' + zeile + '\n', () => {});
+}
+{ let soll = Date.now() + 500; setInterval(() => { const n = Date.now(), hang = n - soll; soll = n + 500; if (hang > 300) langsamMerken('hing ' + hang + ' ms'); }, 500).unref(); }
+
 const server = http.createServer(async (req, res) => {
   koepfe(res);
   const u = new URL(req.url, 'http://post'); const p = u.pathname;
+  if (p.startsWith('/api/') && p !== '/api/ereignisse') { const t0 = Date.now(); res.on('finish', () => { const ms = Date.now() - t0; if (ms > 1500) langsamMerken(req.method + ' ' + p.replace(/\/\d+/g, '/…') + ' ' + ms + ' ms'); }); }
   try {
     if (p === '/api/gesund') return json(req, res, 200, { ok: true, version: VERSION, konten: A.konten().map(k => ({ id: k.id, ...A.zustand(k.id) })) });
     const schreibend = !['GET', 'HEAD'].includes(req.method);
@@ -748,7 +758,11 @@ const server = http.createServer(async (req, res) => {
       const id = Number(x.lastInsertRowid); A.kontoStarten(id);
       return ok({ id });
     }
-    if (p === '/api/wegwerf' && M === 'POST') { const b = await koerper(req); if (S.eine("SELECT count(*) AS n FROM konten WHERE anbieter='wegwerf'").n >= 20) throw fehler(400, 'Mehr als 20 Wegwerf-Adressen gleichzeitig gehen nicht – lösch erst alte.'); return ok(await WE.anlegen(b.name)); }
+    if (p === '/api/wegwerf' && M === 'POST') { const b = await koerper(req); if (S.eine("SELECT count(*) AS n FROM konten WHERE anbieter='wegwerf'").n >= 20) throw fehler(400, 'Mehr als 20 Wegwerf-Adressen gleichzeitig gehen nicht – lösch erst alte.'); return ok(await WE.anlegen(b.name, { notiz: b.notiz, domain: b.domain })); }
+    // Wegwerf-Adressen verwalten (18.12.2026): Liste, Endungen, Zugang für den Web-Login, Notiz, Abholen pausieren
+    if (p === '/api/wegwerf' && M === 'GET') { let endungen = []; try { endungen = await WE.domains(); } catch {} return ok({ liste: WE.liste(), endungen }); }
+    if ((m = /^\/api\/wegwerf\/(\d+)\/zugang$/.exec(p)) && M === 'GET') return ok(WE.zugang(+m[1]));
+    if ((m = /^\/api\/wegwerf\/(\d+)$/.exec(p)) && M === 'PUT') { const b = await koerper(req); WE.aendern(+m[1], { notiz: b.notiz, aktiv: b.aktiv }); return ok({ liste: WE.liste() }); }
     if (p === '/api/konto/uebernehmen' && M === 'POST') {
       const b = await koerper(req); const d = uebernahmeLesen(); if (!d) throw fehler(404, 'Nichts zu übernehmen');
       const e = await erkennen(d.adresse);

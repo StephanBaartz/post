@@ -798,3 +798,44 @@ button.sym-kachel.kopiert { background: var(--gruen, #34c759) !important; }
 .pv-mehr { display: block; width: 100%; border: 0; border-top: 1px solid var(--linie); background: none; padding: 11px; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--akzent); cursor: pointer; }
 .pv-hinweis { font-size: 12.5px; color: var(--text-2); margin: 0 0 4px; }
 @media print { .pdf-vorschau { display: none; } }
+
+/* Postfach-Wähler im Listentitel (18.12.2026) */
+.titel-wahl { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; border-radius: 8px; }
+.titel-wahl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titel-wahl .sym { flex: none; color: var(--text-3); margin-top: 2px; }
+.titel-wahl:hover .sym, .titel-wahl:focus-visible .sym { color: var(--akzent, var(--text-2)); }
+.titel-wahl:focus-visible { outline: 2px solid var(--akzent, #007aff); outline-offset: 2px; }
+.menue.postfach-wahl { min-width: 250px; }
+
+/* ── Müllmail schnell (2.11.0, public/wegwerf.js) ── */
+.ww-kopf { height: 30px; padding: 0 11px; font-size: 13px; }
+.ww-titel-knoepfe { display: inline-flex; gap: 2px; }
+.ww-neu, .ww-verwalten { display: grid; gap: 12px; }
+.ww-reihe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ww-reihe > .eingabe { flex: 1 1 180px; min-width: 0; }
+.ww-extra { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.ww-extra[hidden] { display: none; }
+.ww-los { height: 46px; font-size: 16px; }
+.ww-leise { color: var(--text-2); font-size: 14px; margin: 0; }
+.ww-leise.klein { font-size: 12.5px; }
+.ww-hinweis { margin: 4px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--akzent-weich); font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.ww-zugang { display: grid; gap: 10px; }
+.ww-adresse { justify-self: start; max-width: 100%; border: 1.5px dashed var(--akzent); background: var(--akzent-weich); color: var(--akzent); border-radius: 12px; padding: 9px 13px;
+  font: 650 17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; text-align: left; cursor: copy; }
+.ww-adresse.klein { font-size: 14.5px; padding: 5px 9px; border-radius: 9px; }
+.ww-pw-zeile { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ww-pw { font: 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.ww-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
+a.taste { text-decoration: none; }
+.ww-liste { display: grid; gap: 10px; }
+.ww-zeile { display: grid; gap: 6px; padding: 12px; border-radius: 14px; background: var(--karte); box-shadow: var(--schatten-karte); min-width: 0; }
+.ww-zeile.aus .ww-adresse { opacity: .6; }
+.ww-zeile-oben { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.ww-schalter { display: flex; align-items: center; gap: 6px; flex: none; color: var(--text-2); }
+.ww-notiz { font-size: 15px; }
+.ww-notiz.leer { color: var(--text-3); font-style: italic; }
+.ww-codes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 2px 0 12px; }
+.ww-code { border: 2px solid var(--akzent); background: var(--akzent-weich); color: var(--akzent); border-radius: 12px; padding: 6px 16px;
+  font: 750 24px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .08em; cursor: copy; }
+.ww-link { display: inline-flex; gap: 4px; align-items: center; max-width: 100%; }
+.ww-link .taste { overflow: hidden; text-overflow: ellipsis; max-width: 260px; }

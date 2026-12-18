@@ -442,7 +442,7 @@ export function einstellungen(bereich = 'konten', kontoId) {
   }
   function ueber() {
     inhalt.replaceChildren(el('p', { style: { lineHeight: '1.6' } }, el('b', { text: 'Post ' + Z.start.version }), el('br'), 'Eigener Mail-Client auf dem eigenen Server. Die Mails bleiben auf den Mailservern (IMAP); Post hält Kopfzeilen, Vorschau und gelesene Inhalte zwischengespeichert. Passwörter liegen verschlüsselt auf dem Server und gehen nie an den Browser.'),
-      el('div', { class: 'reihe', style: { marginTop: '14px', justifyContent: 'flex-start' } }, el('button', { class: 'taste', text: 'Abmelden', onclick: async () => { await api('/api/abmelden', { daten: {} }); location.reload(); } })));
+      el('div', { class: 'reihe', style: { marginTop: '14px', justifyContent: 'flex-start' } }, el('button', { class: 'taste', text: 'Abmelden', onclick: async () => { await api('/api/abmelden', { daten: {} }); try { for (const k of Object.keys(localStorage)) if (k.startsWith('post.ablage.')) localStorage.removeItem(k); } catch {} location.reload(); } })));
   }
   zeig(bereich);
 }

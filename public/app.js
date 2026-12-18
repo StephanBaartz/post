@@ -3,6 +3,7 @@ import { api, el, sym, knopf, menue, blatt, fragen, eingeben, meldung, fehler, z
 import { schreiben, entwurfOeffnen, schnellSenden } from './schreiben.js';
 import { ansehen, ansehbar, artVon, laden as anhangLaden, inWolke, teilUrl, pdfVorschau } from './betrachter.js';
 import { einstellungen, kontoAssistent } from './einstellungen.js';
+import { neueAdresse, verwalten as wegwerfVerwalten, codeLeiste, kopieren as wwKopieren } from './wegwerf.js';
 
 export const Z = { start: null, box: 'alle', kat: '', mails: [], vor: 0, weiter: false, nachladen: null, offen: null, auswahl: new Set(), waehlt: false, suche: '', laedt: false, faden: [], nur: '', letzteWahl: null };
 const $ = s => document.querySelector(s);
@@ -11,20 +12,54 @@ const geraet = (() => { try { let g = localStorage.getItem('post.geraet'); if (!
 
 // ---------- Start ----------
 async function los() {
+  // Vom Gerät gemerkt (18.12.2026): Post steht sofort da, die frischen Daten kommen im Hintergrund nach
+  const vorher = ablageLesen('start');
+  if (vorher?.konten?.length && vorher.einstellungen) {
+    Z.start = vorher; Z.vomGeraet = true; oberflaecheStarten();
+    try { Z.start = await api('/api/start'); }
+    catch (e) { if (e.code === 401) { ablageLeeren(); location.reload(); } return; }
+    Z.vomGeraet = false; ablageSchreiben('start', Z.start);
+    themaSetzen(Z.start.einstellungen.thema);
+    document.documentElement.style.setProperty('--zeilen', Z.start.einstellungen.vorschauZeilen || 2);
+    seitenleiste();
+    if (!Z.start.konten.length) willkommen();
+    dienstArbeiter();
+    return;
+  }
   try { Z.start = await api('/api/start'); }
   catch (e) { if (e.code === 401) return anmeldeSeite(); document.getElementById('app').replaceChildren(el('div', { class: 'leer' }, el('h3', { text: 'Post ist gerade nicht erreichbar' }), el('p', { text: e.message }), el('button', { class: 'taste', text: 'Neu laden', onclick: () => location.reload() }))); return; }
+  ablageSchreiben('start', Z.start);
+  oberflaecheStarten(); dienstArbeiter();
+}
+function oberflaecheStarten() {
   themaSetzen(Z.start.einstellungen.thema);
   document.documentElement.style.setProperty('--zeilen', Z.start.einstellungen.vorschauZeilen || 2);
   aufbauen();
   if (!Z.start.konten.length) willkommen();
   verbindenLive();
   sichtbarMelden();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=' + Z.start.version).catch(() => {});
   navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.url) { location.hash = e.data.url.replace(/^\/?#?/, '#'); } });
   window.addEventListener('hashchange', route);
   route();
 }
-export async function neuLaden() { Z.start = await api('/api/start'); document.querySelector('.willkommen')?.remove(); seitenleiste(); listeLaden(); if (!Z.start.konten.length) willkommen(); }
+function dienstArbeiter() { if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=' + Z.start.version).catch(() => {}); }
+// Ablage auf dem Gerät (localStorage, nur in dieser App): Startdaten und die zuletzt gezeigten Listen.
+// Beim Abmelden wird sie geleert.
+const ABLAGE = 'post.ablage.';
+function ablageLesen(k) { try { return JSON.parse(localStorage.getItem(ABLAGE + k) || 'null'); } catch { return null; } }
+function ablageSchreiben(k, v) { try { localStorage.setItem(ABLAGE + k, JSON.stringify(v)); } catch { try { localStorage.removeItem(ABLAGE + 'listen'); } catch {} } }
+export function ablageLeeren() { try { for (const k of Object.keys(localStorage)) if (k.startsWith(ABLAGE)) localStorage.removeItem(k); } catch {} }
+let listenAblageTimer = null;
+function listeAufsGeraet(schluessel, l) {
+  clearTimeout(listenAblageTimer);
+  listenAblageTimer = setTimeout(() => {
+    const alle = ablageLesen('listen') || {};
+    alle[schluessel] = { zeit: Date.now(), mails: l.mails.slice(0, 60), vor: l.vor, weiter: l.weiter, nachladen: l.nachladen };
+    const behalten = Object.entries(alle).sort((a, b) => b[1].zeit - a[1].zeit).slice(0, 6);
+    ablageSchreiben('listen', Object.fromEntries(behalten));
+  }, 1500);
+}
+export async function neuLaden() { Z.start = await api('/api/start'); ablageSchreiben('start', Z.start); document.querySelector('.willkommen')?.remove(); seitenleiste(); listeLaden(); if (!Z.start.konten.length) willkommen(); }
 function willkommen() {
   if (document.querySelector('.willkommen')) return;
   document.body.append(el('div', { class: 'willkommen' }, el('div', { class: 'wk-innen' },
@@ -166,22 +201,25 @@ function seitenleiste() {
   liste.append(...karte('Alle Konten', [punkt('entwuerfe', 'Entwürfe', 'entwurf', z.entwuerfe || '', 'grau'), punkt('gesendet', 'Gesendet', 'gesendet', '', 'blau'), punkt('archiv', 'Archiv', 'archiv', '', 'lila'), punkt('papierkorb', 'Papierkorb', 'papierkorb', '', 'rot')]));
 
   // Müllmail: Wegwerf-Adressen mit eigenem kleinen Postfach
-  const neueWegwerf = () => kontoAssistent({ direkt: 'wegwerf', fertig: neuLaden });
+  const neueWegwerf = () => neueAdresse();
   const kopieren = a => navigator.clipboard?.writeText(a).then(() => meldung('Adresse kopiert'), () => meldung(a, { dauer: 8000 }));
   function wegwerfMenue(anker, k) {
     menue(anker, [{ titel: k.adresse }, { text: 'Adresse kopieren', sym: 'kopieren', fn: () => kopieren(k.adresse) }, { text: 'Jetzt abrufen', sym: 'aktualisieren', fn: () => api(`/api/konto/${k.id}/abgleichen`, { daten: {} }).catch(fehler) },
+      { text: 'Passwort kopieren', sym: 'sperren', fn: () => api(`/api/wegwerf/${k.id}/zugang`).then(r => wwKopieren(r.passwort, 'Passwort'), fehler) },
+      { text: 'Alle Wegwerf-Adressen …', sym: 'liste', fn: wegwerfVerwalten },
       { text: 'Neue Wegwerf-Adresse', sym: 'plus', fn: neueWegwerf }, '-',
       { text: 'Adresse löschen', sym: 'papierkorb', gefahr: true, fn: async () => { if (!await fragen('Wegwerf-Adresse löschen?', `${k.adresse} und alle Mails darin werden gelöscht. Neue Mails an diese Adresse kommen nicht mehr an.`, { ja: 'Löschen', gefahr: true })) return; await api('/api/konto/' + k.id, { methode: 'DELETE' }).catch(fehler); if (Z.box === 'eingang:' + k.id) location.hash = '#b/alle'; await neuLaden(); } }]);
   }
-  if (wegwerf.length) liste.append(...karte('Müllmail', wegwerf.map(k => {
+  liste.append(...karte('Müllmail', !wegwerf.length ? [el('div', { class: 'sl-punkt', onclick: neueWegwerf }, bild('plus', 'grau'), el('span', { class: 'sl-name', text: 'Neue Wegwerf-Adresse' }))] : wegwerf.map(k => {
     const eingang = s.ordner.find(o => o.konto === k.id && o.rolle === 'inbox');
     const p = el('div', { class: 'sl-punkt' + (Z.box === 'eingang:' + k.id ? ' an' : ''), title: k.adresse, onclick: () => geh('eingang:' + k.id) },
-      bild('papierkorb', 'grau'), el('span', { class: 'sl-name', text: k.adresse.split('@')[0] }), eingang?.ungelesen ? el('span', { class: 'sl-zahl', text: eingang.ungelesen }) : null,
+      bild('papierkorb', k.aktiv ? 'grau' : 'leer'), el('span', { class: 'sl-name', text: k.bezeichnung && k.bezeichnung !== 'Müllmail' ? k.bezeichnung : k.adresse.split('@')[0] }), eingang?.ungelesen ? el('span', { class: 'sl-zahl', text: eingang.ungelesen }) : null,
       el('button', { class: 'knopf grau sl-mini', title: 'Adresse kopieren', onclick: e => { e.stopPropagation(); kopieren(k.adresse); } }, sym('kopieren', 16)),
       el('button', { class: 'knopf grau sl-mini', title: 'Mehr', onclick: e => { e.stopPropagation(); wegwerfMenue(e.currentTarget, k); } }, sym('mehr', 16)));
     p.addEventListener('contextmenu', e => { e.preventDefault(); wegwerfMenue({ getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }) }, k); });
     return p;
-  }), el('button', { class: 'knopf grau sl-plus', title: 'Neue Wegwerf-Adresse', onclick: neueWegwerf }, sym('plus', 18))));
+  }), el('span', { class: 'ww-titel-knoepfe' }, wegwerf.length ? el('button', { class: 'knopf grau sl-plus', title: 'Alle Wegwerf-Adressen verwalten', onclick: wegwerfVerwalten }, sym('liste', 17)) : null,
+    el('button', { class: 'knopf grau sl-plus', title: 'Neue Wegwerf-Adresse', onclick: neueWegwerf }, sym('plus', 18)))));
 
   const stand = !echte.length ? '' : echte.some(k => k.zustand === 'fehler') ? 'fehler' : echte.every(k => k.push) ? 'gut' : 'wartet';
   const standText = { gut: 'Live verbunden – neue Mails kommen sofort', wartet: 'Verbindung wird aufgebaut …', fehler: 'Ein Konto hat ein Problem' }[stand] || '';
@@ -189,6 +227,7 @@ function seitenleiste() {
     el('div', { class: 'sl-kopf' }, el('h2', {}, 'Postfächer', stand ? el('span', { class: 'sl-stand ' + stand, title: standText, onclick: () => meldung(standText) }) : null),
       el('div', { class: 'werkzeug' },
         s.ausgang?.length ? el('button', { class: 'taste klein', text: `${s.ausgang.length} im Ausgang`, onclick: ausgangBlatt }) : null,
+        el('button', { class: 'taste klein ww-kopf', title: 'Neue Wegwerf-Adresse erzeugen', onclick: () => neueAdresse() }, sym('plus', 13), 'Adresse'),
         knopf('zahnrad', 'Einstellungen', () => einstellungen(), 'grau rund'),
         el('button', { class: 'knopf schreib-knopf', title: 'Neue E-Mail (N)', onclick: () => schreiben({}) }, sym('neu', 18)))),
     el('div', { class: 'rollt' }, liste));
@@ -231,7 +270,7 @@ function route() {
 // ---------- Liste ----------
 function listeGeruest() {
   const li = $('#li');
-  const titel = el('h1', { text: boxName(Z.box) }), unter = el('div', { class: 'kopf-unter', id: 'li-unter' });
+  const titel = el('h1', {}, el('button', { class: 'titel-wahl', title: 'Postfach wählen', 'aria-label': 'Postfach wählen', onclick: e => postfachWahl(e.currentTarget) }, el('span', { text: boxName(Z.box) }), sym('runter', 17))), unter = el('div', { class: 'kopf-unter', id: 'li-unter' });
   const suche = el('input', { type: 'search', placeholder: 'Suchen', value: Z.suche, enterkeyhint: 'search', autocapitalize: 'none',
     oninput: () => { Z.suche = suche.value; clearTimeout(suche.t); suche.t = setTimeout(() => listeLaden(), 250); }, onkeydown: e => { if (e.key === 'Escape') { suche.value = ''; Z.suche = ''; listeLaden(); suche.blur(); } } });
   const wegwerfKonto = Z.box.startsWith('eingang:') ? Z.start.konten.find(k => k.id === +Z.box.slice(8) && k.anbieter === 'wegwerf') : null;
@@ -266,6 +305,23 @@ function listeGeruest() {
     el('div', { class: 'ausgang-leiste', id: 'ausgang-leiste', hidden: true }));
   ausgangZeigen();
 }
+// Postfach wechseln, ohne erst zurück zu „Postfächer“ (18.12.2026, Klickweg: oft Liste → Postfächer → Liste)
+function postfachWahl(anker) {
+  const s = Z.start, z = s.zaehler || {};
+  const echte = s.konten.filter(k => k.anbieter !== 'wegwerf');
+  const p = (b, name, symbol, zahl) => ({ text: name, sym: Z.box === b ? 'haken' : symbol, klein: zahl ? String(zahl) : '', fn: () => { location.hash = '#b/' + b; } });
+  const punkte = [p('alle', 'Alle Eingänge', 'eingang', z.alle)];
+  if (echte.length > 1) for (const k of echte) { const e = s.ordner.find(o => o.konto === k.id && o.rolle === 'inbox'); punkte.push(p('eingang:' + k.id, k.bezeichnung || k.adresse, 'eingang', e?.ungelesen)); }
+  punkte.push('-', p('ungelesen', 'Ungelesen', 'punkt', z.alle), p('markiert', 'Markiert', 'fahne', z.markiert), p('vip', 'VIP', 'stern', z.vip), p('heute', 'Heute', 'heute', z.heute));
+  if (z.spaeter) punkte.push(p('spaeter', 'Später', 'wecker', z.spaeter));
+  if (z.nachfassen) punkte.push(p('nachfassen', 'Nachfassen', 'nachfassen', z.nachfassen));
+  punkte.push('-', p('entwuerfe', 'Entwürfe', 'entwurf', z.entwuerfe), p('gesendet', 'Gesendet', 'gesendet'), p('archiv', 'Archiv', 'archiv'), p('papierkorb', 'Papierkorb', 'papierkorb'));
+  for (const k of echte) {
+    const ordner = s.ordner.filter(o => o.konto === k.id && o.auswaehlbar !== 0 && !o.rolle);
+    if (ordner.length) punkte.push({ titel: echte.length > 1 ? (k.bezeichnung || k.adresse) : 'Ordner' }, ...ordner.map(o => p('o:' + o.id, o.name, 'ordner', o.ungelesen)));
+  }
+  const m = menue(anker, punkte); m.classList.add('postfach-wahl');
+}
 let ladeZaehler = 0;
 const schwebend = new Map();   // Mail-ID → { weg | gelesen | markiert, bis }
 function schwebendMerken(ids, werte) { const bis = Date.now() + 5000; for (const id of ids) schwebend.set(id, { ...(schwebend.get(id) || {}), ...werte, bis }); }
@@ -283,7 +339,7 @@ function schwebendAnwenden(mails) {
 export async function listeLaden(mehr = false, still = false) {
   const n = ++ladeZaehler; Z.laedt = true;
   const liste = $('#liste'); if (!liste) return;
-  const gemerkt = !mehr && !still && !Z.suche ? listenMerker.get(merkSchluessel()) : null;
+  const gemerkt = !mehr && !still && !Z.suche ? (listenMerker.get(merkSchluessel()) || ablageLesen('listen')?.[merkSchluessel()] || null) : null;
   if (gemerkt) { Z.mails = gemerkt.mails; Z.vor = gemerkt.vor; Z.weiter = gemerkt.weiter; Z.nachladen = gemerkt.nachladen; zeilenKnoten.clear(); listenBild = ''; liste.replaceChildren(); zeilenZeigen(); liste.scrollTop = 0; }
   if (!mehr && !still && !gemerkt) { listenBild = ''; zeilenKnoten.clear(); }
   if (!mehr && !still && !gemerkt) liste.replaceChildren(...Array.from({ length: 9 }, () => el('div', { class: 'platzhalter' }, el('span', { class: 'ph-bild' }), el('div', {}, el('span', { class: 'ph-z', style: { width: 40 + Math.random() * 30 + '%' } }), el('span', { class: 'ph-z', style: { width: 60 + Math.random() * 35 + '%' } }), el('span', { class: 'ph-z', style: { width: 80 + Math.random() * 15 + '%' } })))));
@@ -304,6 +360,7 @@ export async function listeLaden(mehr = false, still = false) {
     if (mehr) { const ids = new Set(Z.mails.map(m => m.id)); Z.mails.push(...d.mails.filter(m => !ids.has(m.id))); } else Z.mails = d.mails;
     Z.vor = d.vor; Z.weiter = d.weiter; Z.nachladen = d.nachladen;
     zeilenZeigen();
+    if (!Z.suche.trim()) listeAufsGeraet(merkSchluessel(), { mails: Z.mails, vor: Z.vor, weiter: Z.weiter, nachladen: Z.nachladen });
   } catch (e) { if (gemerkt) return; listenBild = ''; zeilenKnoten.clear(); if (n === ladeZaehler) liste.replaceChildren(el('div', { class: 'leer' }, el('h3', { text: 'Konnte nicht laden' }), el('p', { text: e.message }))); }
   finally { if (n === ladeZaehler) Z.laedt = false; }
 }
@@ -327,7 +384,7 @@ function zeilenZeigen() {
   const bild = merkSchluessel() + '|' + Z.suche + '|' + Z.weiter + '|' + Z.nachladen + '|' + Z.mails.map(m => m.id + ':' + zBild(m)).join(';');
   if (bild === listenBild && liste.querySelector('.zeile, .leer')) return;
   listenBild = bild;
-  if (!Z.suche) { listenMerker.set(merkSchluessel(), { mails: Z.mails, vor: Z.vor, weiter: Z.weiter, nachladen: Z.nachladen }); if (listenMerker.size > 30) listenMerker.delete(listenMerker.keys().next().value); }
+  if (!Z.suche) { const gm = { mails: Z.mails, vor: Z.vor, weiter: Z.weiter, nachladen: Z.nachladen }; listenMerker.set(merkSchluessel(), gm); if (listenMerker.size > 30) listenMerker.delete(listenMerker.keys().next().value); if (!Z.laedt) listeAufsGeraet(merkSchluessel(), gm); }
   unterSetzen();
   if (!Z.mails.length) {
     zeilenKnoten.clear();
@@ -557,7 +614,7 @@ async function faden(id, { still = false } = {}) {
   const info = el('div', { class: 'faden-info' });
   if (l.length > 1) info.append(el('span', { class: 'plakette grau', text: `${l.length} Nachrichten` }));
   const hk = Z.start.konten.find(k => k.id === haupt.konto);
-  if (hk && Z.start.konten.length > 1) info.append(el('span', { class: 'plakette konto' }, el('i', { style: { background: hk.farbe } }), hk.anbieter === 'wegwerf' ? 'Müllmail' : (hk.bezeichnung || hk.adresse)));
+  if (hk && Z.start.konten.length > 1) info.append(el('span', { class: 'plakette konto' }, el('i', { style: { background: hk.farbe } }), hk.anbieter === 'wegwerf' ? 'Müllmail' + (hk.bezeichnung && hk.bezeichnung !== 'Müllmail' ? ' · ' + hk.bezeichnung : '') : (hk.bezeichnung || hk.adresse)));
   const kiKarte = el('div');
   const ki = Z.start.ki?.da && Z.start.einstellungen.kiAn ? el('div', { class: 'ki-leiste' },
     el('button', { class: 'taste klein', onclick: e => kiZusammenfassen(e.currentTarget, haupt.id, kiKarte) }, sym('funken', 14), 'Zusammenfassen'),
@@ -573,6 +630,8 @@ async function faden(id, { still = false } = {}) {
   const ziel = rollt.querySelector(`[data-mail="${id}"]`); if (!still && ziel && l.length > 2 && ziel !== rollt.querySelector('.nachricht')) rollt.scrollTop = Math.max(0, ziel.offsetTop - 70);
   // aus dem Merker gezeigt: im Hintergrund nachsehen, ob inzwischen etwas dazukam
   if (ausMerker) fadenAuffrischen();
+  // die nächsten Mails der Liste schon holen (18.12.2026), damit Weiterblättern sofort geht
+  if (!still) setTimeout(() => { if (n !== fadenZaehler) return; for (const r of [-1, 2, 1]) { const x = naechsteMail(r); if (x?.id && x.rolle !== 'drafts') vorladen(x.id); } }, 400);
 }
 // Offene Unterhaltung nachführen (eigene Antwort gesendet, neue Mail gekommen)
 async function fadenAuffrischen() {
@@ -711,6 +770,7 @@ function nachricht(m, offen) {
     if (d.kategorie === 'rechnung') plaketten.append(el('span', { class: 'plakette' }, sym('rechnung', 11), 'Rechnung'));
     if (d.spaeter) plaketten.append(el('span', { class: 'plakette lila' }, sym('wecker', 11), 'Erinnerung ' + zeitpunkt(d.spaeter)));
     const teile = [];
+    if (k?.anbieter === 'wegwerf') { const c = codeLeiste(m.betreff, d.text || '', d.html?.html || ''); if (c) teile.push(c); }
     if (d.abbestellen) teile.push(el('div', { class: 'n-hinweis' }, sym('zeitung', 15), el('span', { text: 'Newsletter' }), el('span', { style: { flex: 1 } }), el('button', { class: 'taste klein', text: 'Abmelden', onclick: e => abbestellen(e.currentTarget, d) })));
     if (d.html) {
       const h = d.html;
@@ -1046,7 +1106,7 @@ window.klickwegEinstellen = {
     return 'liste-' + name + (Z.kat && /^[a-z]{2,20}$/.test(Z.kat) ? '-' + Z.kat : '');
   },
   katalog: () => ['postfaecher', 'liste-alle', 'liste-eingang', 'liste-ordner', 'mail'],
-  privat: '#sl, #liste, #le',
+  privat: '#sl, #liste, #le, .postfach-wahl',
   textNur: '.knopf, .segment button, [role=tab], [role=switch]',
   suche: '.suchfeld input',
 };
