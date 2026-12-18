@@ -35,6 +35,50 @@ export async function inWolke(mailId, a) {
   try { const r = await api('/api/ablegen', { daten: { id: mailId, teil: a.teil } }); meldung('Abgelegt: ' + r.pfad, { dauer: 4500 }); } catch (e) { fehler(e); }
 }
 
+async function pdfBibliothek() { if (!pdfjs) { pdfjs = await import('/lib/pdfjs/pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = '/lib/pdfjs/pdf.worker.min.mjs'; } return pdfjs; }
+const pdfOeffnen = async daten => (await pdfBibliothek()).getDocument({ data: daten, cMapUrl: '/lib/pdfjs-cmaps/', cMapPacked: true, standardFontDataUrl: '/lib/pdfjs-fonts/', isEvalSupported: false }).promise;
+
+// PDF gleich in der Mail zeigen: die ersten Seiten erscheinen von selbst, sobald die Vorschau ins Bild kommt – ohne Tippen, ohne Download.
+// Ein Tipp auf eine Seite öffnet die große Ansicht; weitere Seiten lassen sich an Ort und Stelle aufklappen.
+const VORSCHAU_SEITEN = 2, VORSCHAU_MAX = 40;
+export function pdfVorschau(mail, a, { gross, mehr: mehrMenue } = {}) {
+  const seiten = el('div', { class: 'pv-seiten' }, el('div', { class: 'pv-warten' }, el('span', { class: 'laden-punkt klein' }), 'PDF wird geladen …'));
+  const info = el('span', { class: 'pv-info' });
+  const box = el('div', { class: 'pdf-vorschau' }, el('div', { class: 'pv-kopf' }, el('span', { class: 'anhang-symbol pdf', text: 'pdf' }), el('b', { text: a.name }), info,
+    el('button', { class: 'knopf grau', title: 'Groß ansehen', onclick: () => gross?.() }, sym('gross', 16)), mehrMenue ? el('button', { class: 'knopf grau', title: 'Mehr', onclick: e => mehrMenue(e.currentTarget) }, sym('mehr', 16)) : el('button', { class: 'knopf grau', title: istIOSApp() ? 'Teilen / Sichern' : 'Herunterladen', onclick: () => laden(mail.id, a) }, sym(istIOSApp() ? 'teilen' : 'laden', 16))), seiten);
+  let gestartet = false;
+  const start = async () => {
+    if (gestartet) return; gestartet = true;
+    try {
+      const daten = await (await fetch(teilUrl(mail.id, a) + '?inline=1')).arrayBuffer();
+      const doc = await pdfOeffnen(daten); if (!box.isConnected) { doc.destroy(); return; }
+      const breite = Math.max(240, Math.min((seiten.clientWidth || 600) - 20, 720)), dpr = Math.min(devicePixelRatio || 1, 2);
+      const malen = async nr => {
+        const seite = await doc.getPage(nr); const roh = seite.getViewport({ scale: 1 }); const vp = seite.getViewport({ scale: breite / roh.width * dpr });
+        const c = el('canvas', { class: 'pv-seite', width: Math.floor(vp.width), height: Math.floor(vp.height), title: 'Groß ansehen', onclick: () => gross?.() });
+        seiten.append(c); await seite.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      };
+      seiten.replaceChildren();
+      const erste = Math.min(doc.numPages, VORSCHAU_SEITEN);
+      for (let nr = 1; nr <= erste; nr++) await malen(nr);
+      info.textContent = doc.numPages === 1 ? '1 Seite' : `${doc.numPages} Seiten`;
+      if (doc.numPages > erste) {
+        const bis = Math.min(doc.numPages, VORSCHAU_MAX);
+        const mehr = el('button', { class: 'pv-mehr', text: `Weitere ${doc.numPages - erste} ${doc.numPages - erste === 1 ? 'Seite' : 'Seiten'} zeigen`, onclick: async () => {
+          mehr.disabled = true; mehr.textContent = 'Wird geladen …';
+          try { for (let nr = erste + 1; nr <= bis; nr++) { if (!box.isConnected) break; await malen(nr); } } catch {}
+          mehr.remove(); if (doc.numPages > bis) seiten.append(el('p', { class: 'pv-hinweis', text: `Ab Seite ${bis + 1} bitte groß ansehen oder herunterladen.` })); doc.destroy();
+        } });
+        box.append(mehr);
+      } else doc.destroy();
+    } catch (e) { seiten.replaceChildren(el('div', { class: 'pv-warten', text: 'Vorschau nicht möglich – oben rechts groß ansehen oder herunterladen.' })); }
+  };
+  // erst laden, wenn die Vorschau in die Nähe des sichtbaren Bereichs kommt (spart Daten bei langen Unterhaltungen)
+  if ('IntersectionObserver' in window) { const io = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) { io.disconnect(); start(); } }, { rootMargin: '400px' }); requestAnimationFrame(() => io.observe(box)); }
+  else setTimeout(start, 50);
+  return box;
+}
+
 export function ansehen(mail, anhang, { weiterleiten } = {}) {
   const liste = (mail.anhaenge || []).filter(ansehbar);
   let i = Math.max(0, liste.indexOf(anhang));
@@ -68,9 +112,8 @@ export function ansehen(mail, anhang, { weiterleiten } = {}) {
         const t = await (await fetch(url + '?inline=1')).text(); if (n !== lauf) return;
         buehne.replaceChildren(el('pre', { class: 'bt-text', text: t.slice(0, 500000) }));
       } else if (art === 'pdf') {
-        if (!pdfjs) { pdfjs = await import('/lib/pdfjs/pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = '/lib/pdfjs/pdf.worker.min.mjs'; }
         const daten = await (await fetch(url + '?inline=1')).arrayBuffer(); if (n !== lauf) return;
-        const doc = await pdfjs.getDocument({ data: daten, cMapUrl: '/lib/pdfjs-cmaps/', cMapPacked: true, standardFontDataUrl: '/lib/pdfjs-fonts/', isEvalSupported: false }).promise;
+        const doc = await pdfOeffnen(daten);
         if (n !== lauf) return;
         const seiten = el('div', { class: 'bt-seiten' }); buehne.replaceChildren(seiten);
         const breite = Math.min(buehne.clientWidth - 24, 980), dpr = Math.min(devicePixelRatio || 1, 2);

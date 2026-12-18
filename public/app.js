@@ -1,7 +1,7 @@
 // Post – eigener Mail-Client. Aufbau wie Apple Mail: Postfächer | Liste | Lesen (am Handy als Stapel).
 import { api, el, sym, knopf, menue, blatt, fragen, eingeben, meldung, fehler, zeitKurz, zeitLang, zeitpunkt, groesse, avatarFarbe, initialen, esc, zeitVorschlaege, zeitWaehlen, menueOffen } from './hilfen.js';
 import { schreiben, entwurfOeffnen, schnellSenden } from './schreiben.js';
-import { ansehen, ansehbar, artVon, laden as anhangLaden, inWolke, teilUrl } from './betrachter.js';
+import { ansehen, ansehbar, artVon, laden as anhangLaden, inWolke, teilUrl, pdfVorschau } from './betrachter.js';
 import { einstellungen, kontoAssistent } from './einstellungen.js';
 
 export const Z = { start: null, box: 'alle', kat: '', mails: [], vor: 0, weiter: false, nachladen: null, offen: null, auswahl: new Set(), waehlt: false, suche: '', laedt: false, faden: [], nur: '', letzteWahl: null };
@@ -845,7 +845,10 @@ function linkify(t) {
   f.append(t.slice(i)); return f;
 }
 function anhangsListe(d) {
-  const bilder = d.anhaenge.filter(a => artVon(a) === 'bild' && a.groesse < 12e6), rest = d.anhaenge.filter(a => !bilder.includes(a));
+  const bilder = d.anhaenge.filter(a => artVon(a) === 'bild' && a.groesse < 12e6);
+  // PDFs gleich zeigen (höchstens drei je Mail, je bis rund 15 MB), abschaltbar unter Einstellungen → Allgemein
+  const pdfs = Z.start.einstellungen.pdfVorschau !== false ? d.anhaenge.filter(a => artVon(a) === 'pdf' && a.groesse * 0.74 < 15e6).slice(0, 3) : [];
+  const rest = d.anhaenge.filter(a => !bilder.includes(a) && !pdfs.includes(a));
   const oeffnen = (e, a) => { if (ansehbar(a)) ansehen(d, a, { weiterleiten: () => schreiben({ art: 'weiter', mail: d }) }); else anhangMenue(e.currentTarget, d, a); };
   const l = el('div', { class: 'anhaenge-box' });
   if (bilder.length) l.append(el('div', { class: 'anhang-bilder' }, bilder.map(a => el('button', { class: 'anhang-kachel', title: a.name, onclick: e => oeffnen(e, a), oncontextmenu: e => { e.preventDefault(); anhangMenue(e.currentTarget, d, a); } },
@@ -857,6 +860,7 @@ function anhangsListe(d) {
       el('div', { style: { minWidth: 0, flex: 1 } }, el('div', { class: 'anhang-name', text: a.name }), el('div', { class: 'anhang-groesse', text: groesse(Math.round(a.groesse * 0.74)) })),
       el('button', { class: 'knopf grau', title: 'Mehr', onclick: e => { e.stopPropagation(); anhangMenue(e.currentTarget, d, a); } }, sym('mehr', 16)));
   })));
+  for (const a of pdfs) l.append(pdfVorschau(d, a, { gross: () => ansehen(d, a, { weiterleiten: () => schreiben({ art: 'weiter', mail: d }) }), mehr: anker => anhangMenue(anker, d, a) }));
   if (d.anhaenge.length > 1) l.append(el('button', { class: 'taste klein', style: { marginTop: '8px' }, onclick: async () => { for (const a of d.anhaenge) await anhangLaden(d.id, a); } }, sym('laden', 13), `Alle ${d.anhaenge.length} laden`));
   return l;
 }

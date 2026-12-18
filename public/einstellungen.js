@@ -352,6 +352,7 @@ export function einstellungen(bereich = 'konten', kontoId) {
       einst('Nach Unterhaltung ordnen', 'Antworten und eigene Mails zusammen zeigen (Threads)', schalter('faeden')),
       einst('Vorschau', null, auswahl('vorschauZeilen', [[0, 'Keine'], [1, '1 Zeile'], [2, '2 Zeilen'], [3, '3 Zeilen']], v => document.documentElement.style.setProperty('--zeilen', v))),
       einst('Kategorien im Eingang', 'Wichtig, Rechnungen, Newsletter, Mitteilungen', schalter('kategorien')),
+      einst('PDFs gleich in der Mail zeigen', 'Die ersten Seiten erscheinen von selbst unter dem Text, ohne Tippen und ohne Download', schalter('pdfVorschau')),
       einst('E-Mails abdunkeln', 'Im dunklen Modus werden helle Mails dunkel gezeigt (Bilder bleiben echt). Je Mail über „Original“ abschaltbar', schalter('mailsDunkel')),
       einst('Bilder in E-Mails', 'Über Post laden versteckt deine IP-Adresse und wann du liest; Zählpixel werden immer entfernt', auswahl('bilderLaden', [['proxy', 'Über Post laden'], ['nie', 'Nur auf Wunsch']])),
       einst('Wischen nach links', null, auswahl('wischLinks', [['archiv', 'Archivieren'], ['loeschen', 'Löschen']])),

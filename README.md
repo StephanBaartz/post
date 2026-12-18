@@ -11,8 +11,8 @@ Die Oberfläche ist auf Deutsch.
 - **Konten:** iCloud, Gmail, Outlook/Microsoft 365, Proton (auch ohne Bezahltarif), Tuta, Wegwerf-Adressen und jedes andere Postfach
   mit IMAP. Adresse eintippen genügt, die Server findet Post selbst (bekannte Anbieter, MX-Einträge, Thunderbird-Verzeichnis).
   Microsoft läuft ohne App-Passwort über einen Gerätecode, Google wahlweise über die eigene Google-Anmeldung.
-- **Lesen:** gemeinsamer Eingang, Unterhaltungen, Kategorien (Wichtig, Rechnungen, Newsletter), Volltextsuche, Anhänge direkt ansehen
-  (Bilder, PDF, Text), Zählpixel werden blockiert, Newsletter mit einem Tipp abbestellen. Im Dunkelmodus werden helle Mails umgefärbt.
+- **Lesen:** gemeinsamer Eingang, Unterhaltungen, Kategorien (Wichtig, Rechnungen, Newsletter), Volltextsuche, PDFs erscheinen von selbst in der Mail, weitere
+  Anhänge direkt ansehen (Bilder, Text), Zählpixel werden blockiert, Newsletter mit einem Tipp abbestellen. Im Dunkelmodus werden helle Mails umgefärbt.
 - **Schreiben:** Antworten direkt unter der Mail, Senden mit Rückgängig-Frist, später senden, Entwürfe, Vorlagen, mehrere Absender
   je Konto, Erinnerung, wenn keine Antwort kommt.
 - **Ordnung:** Wischen, Archivieren, Verschieben, „Später erinnern“, VIP, Blockieren, Stummschalten, alles mit Rückgängig.
