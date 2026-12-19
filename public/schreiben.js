@@ -1,6 +1,8 @@
 // Post – Schreiben: Antworten, Weiterleiten, Entwürfe (automatisch gesichert), Anhänge, Vorlagen, KI-Hilfe, Später senden, Nachfassen
 import { api, el, sym, knopf, menue, fragen, meldung, fehler, zeitLang, zeitpunkt, groesse, esc, zeitVorschlaege, zeitWaehlen, eingeben } from './hilfen.js';
 import { Z, ausgangZeigen } from './app.js';
+import { wolkeDa, ausWolke, grossHochladen, grenzeMB } from './wolke.js';
+import { offlineAblegen, istNetzfehler } from './extras.js';
 
 const ADR = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/;
 const echteKonten = () => Z.start.konten.filter(k => !k.nurEmpfang && k.anbieter !== 'wegwerf');   // nur Konten, die senden können
@@ -31,11 +33,19 @@ export function antwortKopf(m, art) {
 }
 const HUELLE = h => `<div style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.45">${h.replace(/<blockquote>/g, '<blockquote type="cite" style="margin:6px 0 6px 4px;padding-left:10px;border-left:2px solid #c7c7cc;color:#555">')}</div>`;
 const zitat = m => `<br><div class="zitierte"><br>Am ${esc(new Date(m.datum).toLocaleString('de-DE', { dateStyle: 'long', timeStyle: 'short' }))} schrieb ${esc(m.von_name || m.von)}:<br><blockquote>${htmlAusText((m.text || (m.html ? textAusHtml(m.html.html) : '')).slice(0, 50000))}</blockquote></div>`;
+// Signatur: je Absenderadresse (HTML, mit Bild) oder die Text-Signatur des Kontos (2.13.0)
+export function signaturHtml(kontoId, adresse) {
+  const k = Z.start.konten.find(x => x.id === kontoId); if (!k) return '';
+  const h = k.signaturen?.[String(adresse || '').toLowerCase()]; if (h) return h;
+  return k.signatur ? htmlAusText(k.signatur) : '';
+}
 // Schnellantwort: Text direkt unter der Unterhaltung, gleiche Rückgängig-Frist wie sonst
 export async function schnellSenden(m, text, art = 'antwort') {
-  const k = antwortKopf(m, art); const sig = Z.start.konten.find(x => x.id === k.konto)?.signatur;
-  const daten = { ...k, bcc: [], html: HUELLE(htmlAusText(text) + (sig ? '<br><br>-- <br>' + htmlAusText(sig) : '') + zitat(m)), anhaenge: [], antwortAufId: m.id, antwortAufMsgid: m.msgid, bezuege: m.bezuege, art, nachfassen: 0 };
-  const r = await api('/api/senden', { daten: { daten } });
+  const k = antwortKopf(m, art); const sig = signaturHtml(k.konto, k.von);
+  const daten = { ...k, bcc: [], html: HUELLE(htmlAusText(text) + (sig ? '<br><br>-- <br>' + sig : '') + zitat(m)), anhaenge: [], antwortAufId: m.id, antwortAufMsgid: m.msgid, bezuege: m.bezuege, art, nachfassen: 0 };
+  let r;
+  try { if (!navigator.onLine) throw new TypeError('offline'); r = await api('/api/senden', { daten: { daten } }); }
+  catch (e) { if (istNetzfehler(e)) { offlineAblegen(daten); return; } throw e; }
   Z.start.ausgang = r.ausgang; ausgangZeigen();
   const sek = Math.round((r.senden_um - Date.now()) / 1000);
   meldung('Wird gesendet …', { dauer: Math.max(1500, sek * 1000), knopf: sek > 1 ? { text: 'Rückgängig', fn: async () => { try { const z = await api('/api/senden/zurueck', { daten: { id: r.id } }); Z.start.ausgang = z.ausgang; ausgangZeigen(); schreiben({ art, mail: m, text }); } catch (e) { fehler(e); } } } : null });
@@ -63,14 +73,14 @@ export function schreiben(opt = {}) {
     betreff = /^(re|aw):/i.test(m.betreff) ? m.betreff : 'Re: ' + (m.betreff || '');
   }
   if (m && art === 'weiter') betreff = /^(wg|fwd?):/i.test(m.betreff) ? m.betreff : 'WG: ' + (m.betreff || '');
-  const anhaenge = d.anhaenge ? d.anhaenge.slice() : (m && art === 'weiter' ? (m.anhaenge || []).map(a => ({ mail: m.id, teil: a.teil, name: a.name, typ: a.typ, groesse: a.groesse })) : []);
+  const anhaenge = d.anhaenge ? d.anhaenge.slice() : (m && art === 'weiter' ? (m.anhaenge || []).map(a => ({ mail: m.id, teil: a.teil, name: a.name, typ: a.typ, groesse: a.groesse })) : (opt.anhaenge || []).slice());
   const entwurfId = d.entwurfId || Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
   let nachfassen = d.nachfassen || 0;
 
   // ---------- Felder ----------
   const vonSelect = el('select', { 'aria-label': 'Von' }, echteKonten().map(k => el('optgroup', { label: k.bezeichnung || k.adresse },
     meine.filter(x => x.konto === k.id).map(x => el('option', { value: x.konto + '|' + x.adresse, selected: x.adresse === von && x.konto === konto ? true : null, text: x.adresse })))));
-  vonSelect.onchange = () => { const [k, a] = vonSelect.value.split('|'); const alt = konto; konto = +k; von = a; if (alt !== konto) signaturSetzen(); geaendert(); };
+  vonSelect.onchange = () => { const [k, a] = vonSelect.value.split('|'); konto = +k; von = a; signaturSetzen(); geaendert(); };
   const felder = { an: empfaengerFeld('An', an), cc: empfaengerFeld('Kopie', cc), bcc: empfaengerFeld('Blind', bcc) };
   const ccZeigen = !!(cc.length || bcc.length);
   felder.cc.feld.hidden = !ccZeigen; felder.bcc.feld.hidden = !ccZeigen;
@@ -92,9 +102,9 @@ export function schreiben(opt = {}) {
   }
   function signaturSetzen() {
     editor.querySelector('.signatur')?.remove();
-    const s = Z.start.konten.find(k => k.id === konto)?.signatur;
+    const s = signaturHtml(konto, von);
     if (!s) return;
-    const sig = el('div', { class: 'signatur' }); sig.innerHTML = '<br>-- <br>' + htmlAusText(s);
+    const sig = el('div', { class: 'signatur' }); sig.innerHTML = '<br>-- <br>' + s;
     const z = editor.querySelector('.zitierte'); z ? editor.insertBefore(sig, z) : editor.append(sig);
   }
   const anhangListe = el('div', { class: 's-anhaenge' });
@@ -105,12 +115,21 @@ export function schreiben(opt = {}) {
   const datei = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { hochladen([...datei.files]); datei.value = ''; } });
   async function hochladen(dateien) {
     for (const f of dateien) {
+      // Große Dateien (2.13.0): gleich in die Wolke und nur einen Link in die Mail
+      if (wolkeDa() && f.size > grenzeMB() * 1024 * 1024) { grossHochladen(f, linkEinfuegen); continue; }
       if (f.size > 30 * 1024 * 1024) { fehler(new Error(`${f.name} ist größer als 30 MB`)); continue; }
       const a = { name: f.name, typ: f.type || 'application/octet-stream', groesse: f.size, laedt: true }; anhaenge.push(a); anhaengeZeigen();
       try { const r = await api(`/api/hochladen?name=${encodeURIComponent(f.name)}&typ=${encodeURIComponent(a.typ)}`, { roh: f }); a.upload = r.id; delete a.laedt; }
       catch (e) { fehler(e); anhaenge.splice(anhaenge.indexOf(a), 1); }
       anhaengeZeigen(); geaendert();
     }
+  }
+  // Link auf eine Wolke-Datei in den Text (vor Signatur und Zitat)
+  function linkEinfuegen({ url, name, groesse: g, ablauf }) {
+    const p = el('div', { class: 'wolke-link' }); p.innerHTML = `📎 <a href="${esc(url)}">${esc(name)}</a> (${esc(groesse(g || 0))}${ablauf ? ', abrufbar bis ' + esc(new Date(ablauf).toLocaleDateString('de-DE')) : ''})`;
+    const vor = editor.querySelector('.signatur') || editor.querySelector('.zitierte');
+    vor ? editor.insertBefore(p, vor) : editor.append(p);
+    geaendert();
   }
   // Nachfassen
   const nfBox = el('input', { type: 'checkbox', checked: nachfassen ? true : null, onchange: () => { nachfassen = nfBox.checked ? (Z.start.einstellungen.nachfassenTage || 3) : 0; } });
@@ -122,6 +141,7 @@ export function schreiben(opt = {}) {
     knopf('liste', 'Aufzählung', () => befehl('insertUnorderedList')),
     knopf('link', 'Link', async () => { const sel = window.getSelection(); const r = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null; const u = await eingeben('Link einfügen', 'https://'); if (u) { editor.focus(); if (r) { sel.removeAllRanges(); sel.addRange(r); } document.execCommand(r && !r.collapsed ? 'createLink' : 'insertHTML', false, r && !r.collapsed ? u : `<a href="${esc(u)}">${esc(u)}</a>`); } }),
     knopf('klammer', 'Anhang', () => datei.click()),
+    wolkeDa() ? knopf('wolke', `Aus ${Z.start.ich.ablageName || 'Nextcloud'}`, () => ausWolke({ hinzu: (a, status) => { if (status === 'weg') anhaenge.splice(anhaenge.indexOf(a), 1); else if (status === true) anhaenge.push(a); anhaengeZeigen(); geaendert(); }, link: linkEinfuegen })) : null,
     knopf('vorlage', 'Vorlagen', e => vorlagenMenue(e.currentTarget)),
     ki ? knopf('funken', 'KI-Hilfe', e => kiMenue(e.currentTarget), 'ki') : null);
   function befehl(c) { editor.focus(); document.execCommand(c); }
@@ -191,11 +211,14 @@ export function schreiben(opt = {}) {
     if (falsch.length) { fehler(new Error('Ungültige Adresse: ' + falsch.map(a => a.address).join(', '))); return; }
     if (anhaenge.some(a => a.laedt)) { fehler(new Error('Anhänge werden noch hochgeladen')); return; }
     if (!dd.betreff.trim() && !await fragen('Ohne Betreff senden?', 'Die E-Mail hat keinen Betreff.', { ja: 'Senden' })) return;
-    if (/anh(a|ä)ng|im anhang|attached|beigefügt|anbei/i.test(textAusHtml(editor.innerHTML.split('<div class="zitierte">')[0])) && !anhaenge.length && !await fragen('Anhang vergessen?', 'Im Text steht etwas von einem Anhang, aber es ist keiner dabei.', { ja: 'Trotzdem senden', nein: 'Zurück' })) return;
+    // „Anhang vergessen?“ – eigener Text ohne Zitat und Signatur; ein eingefügter Wolke-Link zählt als Anhang
+    const eigen = (() => { const k = editor.cloneNode(true); k.querySelectorAll('.zitierte,.signatur').forEach(x => x.remove()); return textAusHtml(k.innerHTML) + ' ' + dd.betreff; })();
+    if (/\banh(a|ä)ng|anbei|beigefügt|beiliegend|angehängt|im anhang|attach(ed|ment)|enclosed|siehe pdf|als pdf/i.test(eigen) && !anhaenge.length && !editor.querySelector('.wolke-link') && !await fragen('Anhang vergessen?', 'Im Text steht etwas von einem Anhang, aber es ist keiner dabei.', { ja: 'Trotzdem senden', nein: 'Zurück' })) return;
     // eigene HTML-Hülle
     dd.html = `<div style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.45">${dd.html.replace(/<blockquote>/g, '<blockquote type="cite" style="margin:6px 0 6px 4px;padding-left:10px;border-left:2px solid #c7c7cc;color:#555">')}</div>`;
     sendenKnopf.disabled = true; clearTimeout(timer); clearTimeout(serverTimer);
     try {
+      if (!navigator.onLine) throw new TypeError('offline');
       await laufend;
       const r = await api('/api/senden', { daten: { daten: dd, wann } });
       try { localStorage.setItem('post.absender', JSON.stringify({ konto, adresse: von })); } catch {}
@@ -203,7 +226,11 @@ export function schreiben(opt = {}) {
       if (wann) { meldung('Wird gesendet ' + zeitpunkt(r.senden_um), { dauer: 4000 }); return; }
       const sek = Math.round((r.senden_um - Date.now()) / 1000);
       const t = meldung(`Wird gesendet …`, { dauer: Math.max(1500, sek * 1000), knopf: sek > 1 ? { text: 'Rückgängig', fn: async () => { try { const z = await api('/api/senden/zurueck', { daten: { id: r.id } }); Z.start.ausgang = z.ausgang; ausgangZeigen(); z.daten.html = z.daten.html.replace(/^<div style="[^"]*">/, '').replace(/<\/div>$/, '').replace(/<blockquote type="cite"[^>]*>/g, '<blockquote>'); schreiben({ daten: z.daten, art: z.daten.art }); } catch (e) { fehler(e); } } } : null });
-    } catch (e) { fehler(e); sendenKnopf.disabled = false; }
+    } catch (e) {
+      // Ohne Netz (2.13.0): im Gerät ablegen und später automatisch senden
+      if (istNetzfehler(e)) { if (anhaenge.some(a => !a.upload && !a.mail)) { fehler(new Error('Ohne Netz lassen sich keine neuen Anhänge hochladen')); sendenKnopf.disabled = false; return; } offlineAblegen(dd, wann); zu(); return; }
+      fehler(e); sendenKnopf.disabled = false;
+    }
   }
   function spaeterMenue(anker) {
     menue(anker, [{ titel: 'Später senden' }, ...zeitVorschlaege().filter(v => v.text !== 'In 1 Stunde').map(v => ({ text: v.text, klein: zeitpunkt(v.bis), fn: () => senden(v.bis) })),

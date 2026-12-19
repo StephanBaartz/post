@@ -1,6 +1,7 @@
 // Post – Einstellungen und Konto-Assistent (Adresse + Passwort, Server erkennt Post selbst)
 import { api, el, sym, blatt, fragen, meldung, fehler, avatarFarbe, initialen } from './hilfen.js';
-import { Z, neuLaden, themaSetzen } from './app.js';
+import { Z, neuLaden, themaSetzen, symbolWaehlen, SL_TEILE, slEinstellung, slReihe, slSetzen } from './app.js';
+import { regelnBereich } from './regeln.js';
 
 const FARBEN = ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa', '#ffcc00', '#a2845e'];
 
@@ -282,8 +283,8 @@ export function einstellungen(bereich = 'konten', kontoId) {
   const nav = el('div', { class: 'einst-nav' });
   const inhalt = el('div');
   const b = blatt('Einstellungen', [nav, inhalt], { breit: true, beimSchliessen: () => neuLaden() });
-  const bereiche = [['konten', 'Konten'], ['allgemein', 'Allgemein'], ['mitteilungen', 'Mitteilungen'], ['kontakte', 'VIP & Blockiert'], ['vorlagen', 'Vorlagen'], ['google', 'Google'], ['ki', 'KI-Hilfe'], ['ueber', 'Über']];
-  const zeig = x => { bereich = x; nav.replaceChildren(el('div', { class: 'segment' }, bereiche.map(([k, t]) => el('button', { class: k === x ? 'an' : '', text: t, onclick: () => zeig(k) })))); ({ konten, allgemein, mitteilungen, kontakte, vorlagen, google, ki, ueber })[x](); };
+  const bereiche = [['konten', 'Konten'], ['allgemein', 'Allgemein'], ['mitteilungen', 'Mitteilungen'], ['regeln', 'Regeln'], ['kontakte', 'Absender'], ['seitenleiste', 'Seitenleiste'], ['vorlagen', 'Vorlagen'], ['google', 'Google'], ['ki', 'KI-Hilfe'], ['ueber', 'Über']];
+  const zeig = x => { bereich = x; nav.replaceChildren(el('div', { class: 'segment' }, bereiche.map(([k, t]) => el('button', { class: k === x ? 'an' : '', text: t, onclick: () => zeig(k) })))); ({ konten, allgemein, mitteilungen, regeln: () => regelnBereich(inhalt), kontakte, seitenleiste, vorlagen, google, ki, ueber })[x](); };
   const setzen = async (k, v) => { try { const r = await api('/api/einstellungen', { methode: 'PUT', daten: { [k]: v } }); Z.start.einstellungen = r.einstellungen; } catch (e) { fehler(e); } };
   const einst = (titel, unter, steuer) => el('div', { class: 'einst' }, el('div', {}, el('div', { class: 'titel', text: titel }), unter ? el('div', { class: 'unter', text: unter }) : null), steuer);
   const schalter = (k, fn) => { const i = el('input', { type: 'checkbox', checked: Z.start.einstellungen[k] ? true : null, onchange: () => { setzen(k, i.checked); fn?.(i.checked); } }); return el('label', { class: 'schalter' }, i, el('span')); };
@@ -306,6 +307,24 @@ export function einstellungen(bereich = 'konten', kontoId) {
     const f = {};
     const feld = (key, titel, attr = {}) => { f[key] = el('input', { class: 'eingabe', value: k[key] ?? '', ...attr }); return el('div', { class: 'frage' }, el('label', { text: titel }), f[key]); };
     const sig = el('textarea', { class: 'eingabe', rows: 4, text: k.signatur || '' }); sig.value = k.signatur || '';
+    // Signaturen je Absenderadresse mit Bild (2.13.0)
+    const adressen = [k.adresse, ...(k.aliasse || []).map(a => a.adresse)];
+    const sigEditoren = adressen.map(a => { const e = el('div', { class: 'editor sig-editor', contenteditable: 'true', 'data-platzhalter': 'Leer = Text-Signatur oben' }); e.innerHTML = k.signaturen?.[a] || ''; return { a, e }; });
+    const sigBox = el('div', {}, sigEditoren.map(({ a, e }) => el('div', { class: 'sig-zeile' }, el('div', { class: 'reihe', style: { justifyContent: 'space-between' } }, el('b', { class: 'klein', text: a }),
+      el('span', { class: 'reihe', style: { flex: 'none', gap: '4px' } },
+        el('button', { class: 'taste klein', onclick: () => bildWaehlen(e) }, sym('plus', 13), 'Bild'),
+        el('button', { class: 'taste klein', text: 'Text übernehmen', onclick: () => { e.innerHTML = (sig.value || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(/\n/g, '<br>'); } }))), e)));
+    function bildWaehlen(ziel) {
+      const f = el('input', { type: 'file', accept: 'image/*', onchange: async () => {
+        const datei = f.files[0]; if (!datei) return;
+        const bild = await createImageBitmap(datei).catch(() => null); if (!bild) return fehler(new Error('Bild lässt sich nicht lesen'));
+        const max = 480, m = Math.min(1, max / Math.max(bild.width, bild.height * 2));
+        const c = document.createElement('canvas'); c.width = Math.round(bild.width * m); c.height = Math.round(bild.height * m); c.getContext('2d').drawImage(bild, 0, 0, c.width, c.height);
+        const png = /png|gif|webp/.test(datei.type); const url = c.toDataURL(png ? 'image/png' : 'image/jpeg', 0.85);
+        if (url.length > 400000) return fehler(new Error('Bild ist zu groß – bitte ein kleineres nehmen'));
+        ziel.focus(); document.execCommand('insertHTML', false, `<img src="${url}" alt="" style="max-width:${c.width}px;height:auto">`);
+      } }); f.click();
+    }
     const aliasse = (k.aliasse || []).map(a => ({ ...a }));
     const aliasBox = el('div');
     const aliasZeigen = () => aliasBox.replaceChildren(...aliasse.map((a, i) => el('div', { class: 'reihe', style: { marginBottom: '6px' } },
@@ -326,7 +345,9 @@ export function einstellungen(bereich = 'konten', kontoId) {
       feld('bezeichnung', 'Bezeichnung'), feld('anzeigename', 'Absendername'),
       el('div', { class: 'frage' }, el('label', { text: 'Farbe' }), farben),
       el('div', { class: 'frage' }, el('label', { text: 'Weitere Absenderadressen (eigene Domains, „Senden als“) – Post findet sie von selbst' }), aliasBox),
-      el('div', { class: 'frage' }, el('label', { text: 'Signatur' }), sig),
+      el('div', { class: 'frage' }, el('label', { text: 'Symbol in der Seitenleiste' }), el('button', { class: 'taste', style: { justifyContent: 'flex-start', flex: 'none' }, onclick: () => symbolWaehlen(k, () => kontoBearbeiten(Z.start.konten.find(x => x.id === k.id))) }, el('span', { class: 'symbol-vorschau', style: { background: k.farbe }, text: k.symbol || (k.bezeichnung || k.adresse).slice(0, 1).toUpperCase() }), k.symbol ? 'Ändern' : 'Symbol wählen')),
+      el('div', { class: 'frage' }, el('label', { text: 'Signatur (Text, für alle Adressen dieses Kontos)' }), sig),
+      el('div', { class: 'frage' }, el('label', { text: 'Signatur je Absenderadresse (mit Bild, z. B. Logo) – ersetzt die Text-Signatur' }), sigBox),
       einst('Mitteilungen für dieses Konto', null, el('label', { class: 'schalter' }, mitt, el('span'))),
       einst('Konto eingeschaltet', 'Aus = keine Verbindung, Mails bleiben im Speicher', el('label', { class: 'schalter' }, aktiv, el('span'))),
       el('div', { class: 'einst-gruppe', text: 'Anmeldung' }),
@@ -338,7 +359,7 @@ export function einstellungen(bereich = 'konten', kontoId) {
       el('div', { class: 'reihe', style: { marginTop: '10px' } },
         el('button', { class: 'taste gefahr', text: 'Konto entfernen', onclick: async () => { if (await fragen('Konto entfernen?', `${k.adresse} wird aus Post entfernt. Auf dem Mailserver bleibt alles erhalten.`, { ja: 'Entfernen', gefahr: true })) { await api('/api/konto/' + k.id, { methode: 'DELETE' }).catch(fehler); await neuLaden(); konten(); } } }),
         el('button', { class: 'taste primaer', text: 'Sichern', onclick: async e => {
-          const daten = { bezeichnung: f.bezeichnung.value, anzeigename: f.anzeigename.value, farbe, signatur: sig.value, aliasse: aliasse.filter(a => a.adresse.includes('@')), mitteilungen: mitt.checked, aktiv: aktiv.checked };
+          const daten = { signaturen: Object.fromEntries(sigEditoren.map(({ a, e }) => [a, e.innerText.trim() || e.querySelector('img') ? e.innerHTML : ''])), bezeichnung: f.bezeichnung.value, anzeigename: f.anzeigename.value, farbe, signatur: sig.value, aliasse: aliasse.filter(a => a.adresse.includes('@')), mitteilungen: mitt.checked, aktiv: aktiv.checked };
           const technik = ['benutzer', 'imap_host', 'imap_port', 'smtp_host', 'smtp_port'].some(x => String(f[x].value) !== String(k[x]));
           if (pw.value || technik) Object.assign(daten, { passwort: pw.value || undefined, benutzer: f.benutzer.value, imap_host: f.imap_host.value, imap_port: +f.imap_port.value, imap_tls: +f.imap_port.value === 993 ? 1 : 0, smtp_host: f.smtp_host.value, smtp_port: +f.smtp_port.value, smtp_tls: +f.smtp_port.value === 465 ? 1 : 0 });
           e.target.disabled = true; e.target.textContent = pw.value || technik ? 'Prüfe …' : 'Sichere …'; box.replaceChildren();
@@ -353,6 +374,8 @@ export function einstellungen(bereich = 'konten', kontoId) {
       einst('Vorschau', null, auswahl('vorschauZeilen', [[0, 'Keine'], [1, '1 Zeile'], [2, '2 Zeilen'], [3, '3 Zeilen']], v => document.documentElement.style.setProperty('--zeilen', v))),
       einst('Kategorien im Eingang', 'Wichtig, Rechnungen, Newsletter, Mitteilungen', schalter('kategorien')),
       einst('PDFs gleich in der Mail zeigen', 'Die ersten Seiten erscheinen von selbst unter dem Text, ohne Tippen und ohne Download', schalter('pdfVorschau')),
+      einst('Absenderbilder', 'Kontaktfotos aus Nextcloud, sonst das Logo der Firma (BIMI oder Webseite). Nie für Gmail, GMX & Co.', schalter('absenderbilder')),
+      Z.start.ich.wolke && Z.start.ich.wolkeLinkOeffentlich && einst('Große Anhänge als Link', `Größere Dateien kommen in ${Z.start.ich.ablageName || 'Nextcloud'} (Post/Anhänge) und nur der Link in die Mail`, auswahl('grossAlsLinkMB', [[10, 'ab 10 MB'], [20, 'ab 20 MB'], [25, 'ab 25 MB'], [30, 'erst ab 30 MB']])),
       einst('E-Mails abdunkeln', 'Im dunklen Modus werden helle Mails dunkel gezeigt (Bilder bleiben echt). Je Mail über „Original“ abschaltbar', schalter('mailsDunkel')),
       einst('Bilder in E-Mails', 'Über Post laden versteckt deine IP-Adresse und wann du liest; Zählpixel werden immer entfernt', auswahl('bilderLaden', [['proxy', 'Über Post laden'], ['nie', 'Nur auf Wunsch']])),
       einst('Wischen nach links', null, auswahl('wischLinks', [['archiv', 'Archivieren'], ['loeschen', 'Löschen']])),
@@ -395,8 +418,35 @@ export function einstellungen(bereich = 'konten', kontoId) {
     const zeile = (k, feld, text) => el('div', { class: 'einst' }, el('div', {}, el('div', { class: 'titel', text: k.name || k.adresse }), el('div', { class: 'unter', text: k.adresse })),
       el('button', { class: 'taste klein', text, onclick: async () => { await api('/api/kontakt', { daten: { adresse: k.adresse, [feld]: false } }); kontakte(); } }));
     const vip = r.kontakte.filter(k => k.vip), gesperrt = r.kontakte.filter(k => k.gesperrt);
-    inhalt.replaceChildren(el('div', { class: 'einst-gruppe', text: 'VIP' }), vip.length ? vip.map(k => zeile(k, 'vip', 'Entfernen')) : el('p', { class: 'unter', text: 'Noch keine. In einer Mail über ⋯ → „Absender als VIP“.' }),
+    const vt = await api('/api/vertraut').catch(() => ({ liste: [] }));
+    const vertraut = vt.liste.length ? vt.liste.map(mu => el('div', { class: 'einst' }, el('div', {}, el('div', { class: 'titel', text: mu }), el('div', { class: 'unter', text: mu.startsWith('@') ? 'ganze Domain' : 'Absender' })),
+      el('button', { class: 'taste klein', text: 'Entfernen', onclick: async () => { await api('/api/vertraut', { daten: { muster: mu, an: false } }).catch(fehler); kontakte(); } }))) : el('p', { class: 'unter', text: 'Noch niemand. In einer Mail mit Phishing-Hinweis: „Absender vertrauen“.' });
+    const neuV = el('input', { class: 'eingabe', placeholder: 'name@firma.de oder @firma.de', autocapitalize: 'none' });
+    inhalt.replaceChildren(el('div', { class: 'einst-gruppe', text: 'Vertraut (keine Phishing-Hinweise)' }), vertraut,
+      el('div', { class: 'reihe', style: { margin: '6px 0 4px' } }, neuV, el('button', { class: 'taste klein', style: { flex: 'none' }, text: 'Hinzufügen', onclick: async () => { try { await api('/api/vertraut', { daten: { muster: neuV.value.trim() } }); kontakte(); } catch (e) { fehler(e); } } })),
+      el('div', { class: 'einst-gruppe', text: 'VIP' }), vip.length ? vip.map(k => zeile(k, 'vip', 'Entfernen')) : el('p', { class: 'unter', text: 'Noch keine. In einer Mail über ⋯ → „Absender als VIP“.' }),
       el('div', { class: 'einst-gruppe', text: 'Blockiert' }), gesperrt.length ? gesperrt.map(k => zeile(k, 'gesperrt', 'Freigeben')) : el('p', { class: 'unter', text: 'Niemand blockiert.' }));
+  }
+  // Seitenleiste ordnen und ausblenden (2.13.0): Abschnitte, Postfächer, Konten
+  function seitenleiste() {
+    const sc = slEinstellung(); const aus = new Set(sc.aus); const reihe = slReihe(sc);
+    const speichern = async v => { await slSetzen(v); seitenleiste(); };
+    const an = (key) => { const i = el('input', { type: 'checkbox', checked: aus.has(key) ? null : true, onchange: () => speichern({ aus: i.checked ? sc.aus.filter(x => x !== key) : [...sc.aus, key] }) }); return el('label', { class: 'schalter', title: 'Zeigen' }, i, el('span')); };
+    const pfeile = (l, i, fn) => el('span', { class: 'reihe', style: { flex: 'none', gap: '2px' } }, el('button', { class: 'knopf grau', title: 'Nach oben', disabled: i === 0 ? true : null, onclick: () => fn(i, -1) }, sym('hoch', 16)), el('button', { class: 'knopf grau', title: 'Nach unten', disabled: i === l.length - 1 ? true : null, onclick: () => fn(i, 1) }, sym('runter', 16)));
+    const abschnitt = (i, r) => { const l = reihe.slice(); [l[i], l[i + r]] = [l[i + r], l[i]]; speichern({ reihe: l }); };
+    const echte = Z.start.konten.filter(k => k.anbieter !== 'wegwerf');
+    const kontoSchieben = async (i, r) => { const l = echte.slice(); [l[i], l[i + r]] = [l[i + r], l[i]]; try { for (const [n, y] of l.entries()) await api('/api/konto/' + y.id, { methode: 'PUT', daten: { reihe: n } }); await neuLaden(); seitenleiste(); } catch (e) { fehler(e); } };
+    const KLUG = [['ungelesen', 'Ungelesen'], ['markiert', 'Markiert (Telefon)'], ['vip', 'VIP (Telefon)'], ['heute', 'Heute (Telefon)'], ['spaeter', 'Später'], ['nachfassen', 'Nachfassen'], ...(Z.start.schueler ? [['schueler', 'Schüler & Eltern']] : []), ['rechnungen', 'Rechnungen'], ['anhang', 'Mit Anhang']];
+    inhalt.replaceChildren(
+      el('p', { class: 'anhang-groesse', style: { margin: '0 0 8px', lineHeight: '1.5' }, text: 'Reihenfolge und was zu sehen ist – gilt auf allen Geräten. In der Seitenleiste geht es auch per Rechtsklick (am iPhone lange drücken).' }),
+      el('div', { class: 'einst-gruppe', text: 'Abschnitte' }),
+      ...reihe.map((key, i) => el('div', { class: 'einst' }, el('div', { class: 'titel', text: SL_TEILE.find(x => x[0] === key)[1] }), el('span', { class: 'reihe', style: { flex: 'none' } }, pfeile(reihe, i, abschnitt), an(key)))),
+      el('div', { class: 'einst-gruppe', text: 'Konten' }),
+      ...echte.map((k, i) => el('div', { class: 'einst' }, el('div', { class: 'reihe', style: { justifyContent: 'flex-start', gap: '10px' } }, el('span', { class: 'symbol-vorschau', style: { background: k.farbe }, text: k.symbol || (k.bezeichnung || k.adresse).slice(0, 1).toUpperCase(), onclick: () => symbolWaehlen(k, seitenleiste) }), el('div', { class: 'titel', text: k.bezeichnung || k.adresse })),
+        el('span', { class: 'reihe', style: { flex: 'none' } }, pfeile(echte, i, kontoSchieben), an('k:' + k.id)))),
+      el('div', { class: 'einst-gruppe', text: 'Postfächer' }),
+      ...KLUG.map(([b, t]) => el('div', { class: 'einst' }, el('div', { class: 'titel', text: t }), an('b:' + b))),
+      el('button', { class: 'taste', style: { marginTop: '10px' }, text: 'Alles zurücksetzen', onclick: () => speichern({ reihe: [], aus: [] }) }));
   }
   function vorlagen() {
     const l = Z.start.vorlagen || [];

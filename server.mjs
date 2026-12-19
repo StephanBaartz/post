@@ -18,11 +18,19 @@ const SCH = await import('./lib/schueler.mjs').catch(() => ({ alle: () => [], zu
 import { erkennen, anbieterListe } from './lib/erkennen.mjs';
 import * as PR from './lib/proton.mjs';
 import * as WE from './lib/wegwerf.mjs';
+import * as AN from './lib/anhang.mjs';
 import * as TU from './lib/tuta.mjs';
 import * as ZU from './lib/zugang.mjs';
 import * as AB from './lib/absender.mjs';
 import net from 'node:net';
 import { aufbereiten, bildHolen } from './lib/html.mjs';
+import * as RG from './lib/regeln.mjs';
+import * as WO from './lib/wolke.mjs';
+import * as PH from './lib/phishing.mjs';
+import * as EI from './lib/einladung.mjs';
+import * as AB2 from './lib/absenderbild.mjs';
+import * as AS from './lib/assistent.mjs';
+import { mailPdf, dateiname } from './lib/mailpdf.mjs';
 import { htmlZuText, betreffKern } from './lib/text.mjs';
 
 const HIER = path.dirname(fileURLToPath(import.meta.url));
@@ -46,6 +54,14 @@ A.fremd.wegwerf = WE;
 A.fremd.tuta = TU;
 SE.einrichten(DATEN);
 KI.einrichten(DATEN);
+AN.einrichten(DATEN);
+RG.einrichten();
+// 2.13.0: eigenes Symbol je Postfach, Signaturen je Absenderadresse (nur hinzufügend)
+try { S.db.exec("ALTER TABLE konten ADD COLUMN symbol TEXT NOT NULL DEFAULT ''"); } catch {}
+S.db.exec('CREATE TABLE IF NOT EXISTS signaturen (adresse TEXT PRIMARY KEY, html TEXT NOT NULL)');
+WO.einrichten(NC, CFG.wolkeLinkBasis);
+PH.einrichten();
+AB2.einrichten(NC);
 
 // ---------- Sitzungen (eigenes Passwort oder Nextcloud-Konto; wahlweise eine vorhandene Sitzung einer Schwester-App) ----------
 const hash = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -123,7 +139,7 @@ const zahlen = (l, max = 2000) => { if (!Array.isArray(l)) throw fehler(400, 'Un
 // ---------- Konten (Passwort nie zurück an den Browser) ----------
 function kontoOeffentlich(k) {
   return { id: k.id, adresse: k.adresse, anzeigename: k.anzeigename, bezeichnung: k.bezeichnung, farbe: k.farbe, anbieter: k.anbieter, aliasse: JSON.parse(k.aliasse || '[]'),
-    signatur: k.signatur, aktiv: !!k.aktiv, mitteilungen: !!k.mitteilungen, imap_host: k.imap_host, imap_port: k.imap_port, imap_tls: k.imap_tls, smtp_host: k.smtp_host,
+    signatur: k.signatur, symbol: k.symbol || '', signaturen: Object.fromEntries([k.adresse, ...JSON.parse(k.aliasse || '[]').map(a => a.adresse)].map(a => [a, S.eine('SELECT html FROM signaturen WHERE adresse=?', a)?.html]).filter(x => x[1])), aktiv: !!k.aktiv, mitteilungen: !!k.mitteilungen, imap_host: k.imap_host, imap_port: k.imap_port, imap_tls: k.imap_tls, smtp_host: k.smtp_host,
     smtp_port: k.smtp_port, smtp_tls: k.smtp_tls, benutzer: k.benutzer, oauth: ['wegwerf', 'tuta'].includes(k.anbieter) ? false : ZU.istOauth(k), nurEmpfang: k.anbieter === 'wegwerf', ...A.zustand(k.id) };
 }
 const FARBEN = ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa', '#ffcc00', '#a2845e'];
@@ -153,12 +169,22 @@ async function kontoAnlegen(b) {
   setTimeout(() => absenderSuchen(id), 60000);   // wenn „Gesendet“ geladen ist
   return { id, ordner: imap.ordner, sendenGesperrt: smtp.ok ? undefined : smtp.fehler };
 }
+// Signatur-HTML aus dem Editor: nur einfache Formatierung, Links und eingebettete Bilder (data:image, max. ~400 KB)
+function signaturSaeubern(h) {
+  let t = String(h).slice(0, 600000);
+  t = t.replace(/<(script|style|iframe|object|embed|form|svg|math|link|meta|base)\b[\s\S]*?(<\/\1\s*>|$)/gi, '').replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src)\s*=\s*("|')\s*(javascript|vbscript|data:(?!image\/(png|jpe?g|gif|webp);base64,))[^"']*\2/gi, '$1=$2#$2');
+  return t;
+}
 async function kontoAendern(id, b) {
   const k = S.eine('SELECT * FROM konten WHERE id=?', id); if (!k) throw fehler(404, 'Konto fehlt');
   const setzen = {};
   for (const f of ['anzeigename', 'bezeichnung', 'farbe', 'signatur']) if (b[f] !== undefined) setzen[f] = String(b[f]).slice(0, f === 'signatur' ? 5000 : 100);
   if (b.aliasse !== undefined) setzen.aliasse = JSON.stringify((b.aliasse || []).slice(0, 20).map(a => ({ adresse: String(a.adresse || '').toLowerCase().trim(), name: String(a.name || '').slice(0, 100) })).filter(a => a.adresse.includes('@')));
   if (b.mitteilungen !== undefined) setzen.mitteilungen = b.mitteilungen ? 1 : 0;
+  if (b.symbol !== undefined) setzen.symbol = [...String(b.symbol)].slice(0, 4).join('');
+  // Signaturen je Absenderadresse (HTML mit Bild, 2.13.0): { adresse: html | '' }
+  if (b.signaturen && typeof b.signaturen === 'object') for (const [a, h] of Object.entries(b.signaturen).slice(0, 25)) { const adr = String(a).toLowerCase(); if (String(h || '').trim()) S.los('INSERT OR REPLACE INTO signaturen(adresse, html) VALUES(?, ?)', adr, signaturSaeubern(h)); else S.los('DELETE FROM signaturen WHERE adresse=?', adr); }
   if (b.reihe !== undefined) setzen.reihe = +b.reihe || 0;
   let neuVerbinden = false;
   if (b.passwort || b.imap_host || b.smtp_host || b.benutzer) {
@@ -408,10 +434,12 @@ async function mailVoll(id, s) {
   if (i.html) html = aufbereiten(i.html, { id, inline: anh.filter(a => a.cid), bilder });
   const koepfe = JSON.parse(i.koepfe || '{}');
   const lst = m.liste ? JSON.parse(m.liste) : null;
-  return { ...zeile(m), cc: JSON.parse(m.cc || '[]'), antwort_an: m.antwort_an, msgid: m.msgid, bezuege: m.bezuege, text: i.text, html,
+  const ein = await EI.finden(id, anh).catch(() => null);
+  return { ...zeile(m), einladung: ein ? { titel: ein.titel, ort: ein.ort, beginn: ein.beginn, ende: ein.ende, ganztags: ein.ganztags, methode: ein.methode, veranstalter: ein.veranstalter } : null, cc: JSON.parse(m.cc || '[]'), antwort_an: m.antwort_an, msgid: m.msgid, bezuege: m.bezuege, text: i.text, html,
     anhaenge: anh.filter(a => !a.inline || !html || !i.html.includes('cid:' + a.cid)), groesse: m.groesse,
     abbestellen: lst?.u ? { einklick: /one-click/i.test(lst.post || ''), mail: /<mailto:/i.test(lst.u), web: /<https?:/i.test(lst.u) } : null,
     schueler: SCH.zu(m.von), kontakt: { vip: !!k.vip, gesperrt: !!k.gesperrt, bilder: !!k.bilder, name: k.name || '' },
+    sicherheit: m.rolle === 'sent' || m.rolle === 'drafts' ? { warnungen: [], vertraut: true } : PH.hinweise(m, i, koepfe, k),
     stumm: !!S.eine('SELECT 1 FROM stumm WHERE faden=?', m.faden), spaeter: S.eine("SELECT bis FROM spaeter WHERE msgid=? AND konto=? AND art='spaeter' AND erledigt=0", m.msgid, m.konto)?.bis || null };
 }
 
@@ -520,9 +548,13 @@ A.ereignisse.on('neu', async ({ konto, mails }) => {
   const k = S.eine('SELECT * FROM konten WHERE id=?', konto);
   // Inhalt neuer Mails gleich holen, damit sie beim Antippen sofort da sind
   (async () => { for (const m of mails.slice(0, 8)) await A.inhalt(m.id).catch(() => {}); })();
+  // Regeln (2.13.0) laufen vor der Mitteilung; was sie weggeräumt, gelesen oder stummgeschaltet haben, wird nicht gemeldet
+  const gesperrtIds = new Set(mails.filter(m => S.eine('SELECT gesperrt FROM kontakte WHERE adresse=?', m.von)?.gesperrt).map(m => m.id));
+  let still = new Set(); try { still = await RG.neueMails(mails.map(m => m.id).filter(id => !gesperrtIds.has(id))); } catch (e) { console.log(new Date().toISOString(), 'Regeln', e.message); }
   for (const m of mails) {
     const kt = S.eine('SELECT vip, gesperrt FROM kontakte WHERE adresse=?', m.von) || {};
     if (kt.gesperrt) { A.verschieben([m.id], 'junk').catch(() => {}); continue; }
+    if (still.has(m.id)) continue;
     if (m.gelesen || !k?.mitteilungen) continue;
     const z = S.eine('SELECT faden FROM mails WHERE id=?', m.id);
     if (z && S.eine('SELECT 1 FROM stumm WHERE faden=?', z.faden)) continue;
@@ -577,7 +609,7 @@ async function anmelden(req, res) {
 // ---------- Auslieferung ----------
 const PUB = path.join(HIER, 'public');
 const TYPEN = { '.mjs': 'text/javascript; charset=utf-8', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream', '.ttf': 'font/ttf', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
-const LIB = { '/lib/pdfjs/': path.join(HIER, 'node_modules/pdfjs-dist/build/'), '/lib/pdfjs-cmaps/': path.join(HIER, 'node_modules/pdfjs-dist/cmaps/'), '/lib/pdfjs-fonts/': path.join(HIER, 'node_modules/pdfjs-dist/standard_fonts/') };
+const LIB = { '/lib/pdfjs/': path.join(HIER, 'node_modules/pdfjs-dist/build/'), '/lib/pdfjs-cmaps/': path.join(HIER, 'node_modules/pdfjs-dist/cmaps/'), '/lib/pdfjs-fonts/': path.join(HIER, 'node_modules/pdfjs-dist/standard_fonts/'), '/lib/pdfjs-web/': path.join(HIER, 'node_modules/pdfjs-dist/web/') };
 function statisch(req, res, p) {
   if (p === '/' || p === '/index.html') p = '/index.html';
   let wurzel = PUB, datei = path.normalize(path.join(PUB, p));
@@ -643,7 +675,7 @@ const server = http.createServer(async (req, res) => {
     // Klickweg (17.12.2026): eigenes Nutzungsprotokoll, weiter an den Sammeldienst (nur wenn daten/klickweg.key da ist)
     if (p === '/api/klickweg' && M === 'POST') return await klickweg(req, res, s);
 
-    if (p === '/api/start') return ok({ ich: { user: s.user, name: s.name, ablegen: !!s.ncPw, ablageName: CFG.ablageName || 'Nextcloud' }, schueler: !SCH.fehlt, version: VERSION, konten: A.konten().map(kontoOeffentlich), ordner: ordnerListe(), zaehler: zaehler(),
+    if (p === '/api/start') return ok({ ich: { user: s.user, name: s.name, ablegen: !!s.ncPw, wolke: WO.da(s), wolkeLinkOeffentlich: WO.linksOeffentlich(), ablageName: CFG.ablageName || 'Nextcloud' }, schueler: !SCH.fehlt, version: VERSION, konten: A.konten().map(kontoOeffentlich), ordner: ordnerListe(), zaehler: zaehler(),
       einstellungen: S.einstellungen(), ki: KI.status(), push: P.oeffentlich(), vorlagen: S.alle('SELECT * FROM vorlagen ORDER BY reihe, id'), ausgang: SE.ausgang() });
     if (p === '/api/zaehler') return ok({ zaehler: zaehler(), ordner: ordnerListe(), konten: A.konten().map(kontoOeffentlich), ausgang: SE.ausgang() });
     if (p === '/api/ereignisse') {
@@ -653,17 +685,22 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/liste') return ok(liste(u));
     if ((m = /^\/api\/faden\/(\d+)$/.exec(p))) return ok({ mails: faden(+m[1]) });
     if ((m = /^\/api\/mail\/(\d+)$/.exec(p))) return ok(await mailVoll(+m[1], s));
-    if ((m = /^\/api\/teil\/(\d+)\/([\d.]+|TEXT)$/.exec(p))) {
-      const i = S.eine('SELECT anhaenge FROM inhalte WHERE mail=?', +m[1]); const a = JSON.parse(i?.anhaenge || '[]').find(x => x.teil === m[2]);
+    // Teil-Kennung: IMAP-Teilnummer (1.2, TEXT) oder bei Tuta/Müllmail eine Kennung mit Buchstaben und „/“ (kommt %-kodiert).
+    // Seit 2.12.0 über lib/anhang.mjs: Art am Inhalt erkennen, Umwandeln (?als=pdf|jpg|mp4|m4a), Archive (?liste, ?archiv=3/1),
+    // angehängte Mails (?mail, ?mailteil=2), Infos für den Betrachter (?info), Range-Anfragen zum Spulen.
+    if ((m = /^\/api\/teil\/(\d+)\/(.+)$/.exec(p))) {
+      let kennung; try { kennung = decodeURIComponent(m[2]); } catch { return json(req, res, 400, { fehler: 'Ungültig' }); }
+      const i = S.eine('SELECT anhaenge FROM inhalte WHERE mail=?', +m[1]); const a = JSON.parse(i?.anhaenge || '[]').find(x => x.teil === kennung);
       if (!a) return json(req, res, 404, { fehler: 'Anhang fehlt' });
+      const q = await AN.quelle({ mailId: +m[1], kennung, a, teilHolen: A.teilHolen, archiv: u.searchParams.get('archiv'), mailteil: u.searchParams.get('mailteil') });
+      if (u.searchParams.has('info')) return ok(AN.info(q));
+      if (u.searchParams.has('liste')) return ok(await AN.archiv(q));
+      if (u.searchParams.has('mail')) return ok(await AN.mail(q));
       const inline = u.searchParams.has('inline') || u.searchParams.has('ansehen');
-      const sicher = /^(image\/(png|jpe?g|gif|webp|heic)|application\/pdf|text\/plain|video\/mp4|audio\/(mpeg|mp4))$/i.test(a.typ);
-      await A.teilHolen(+m[1], m[2], async d => {
-        res.writeHead(200, { 'Content-Type': sicher ? a.typ : 'application/octet-stream', 'Cache-Control': 'private, max-age=86400',
-          'Content-Disposition': `${inline && sicher ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(a.name)}`, 'Content-Security-Policy': sicher && /^(application\/pdf|image\/|video\/|audio\/)/.test(a.typ) ? "default-src 'none'; style-src 'unsafe-inline'" : "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox" });
-        await pipeline(d.content, res);
-      });
-      return;
+      const als = u.searchParams.get('als');
+      if (als === 'html') return ok(JSON.parse((await AN.umwandeln(q, 'html')).toString()));
+      if (als) { const b = await AN.umwandeln(q, als); return AN.senden(req, res, b, { typ: { pdf: 'application/pdf', jpg: 'image/jpeg', mp4: 'video/mp4', m4a: 'audio/mp4' }[als], name: q.name.replace(/\.[^.]+$/, '') + '.' + als, inline }); }
+      return AN.senden(req, res, q.b, { typ: q.typ, name: q.name, inline });
     }
     if ((m = /^\/api\/quelle\/(\d+)$/.exec(p))) { const q = await A.quelle(+m[1]); if (!q) return json(req, res, 404, { fehler: 'Fehlt' }); res.writeHead(200, { 'Content-Type': 'message/rfc822', 'Content-Disposition': `attachment; filename="mail-${m[1]}.eml"` }); return res.end(q); }
     if (p === '/api/bild') {
@@ -831,8 +868,42 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/ki/umschreiben') return ok({ text: await KI.umschreiben(b.text, b.art, b.id ? (await kontext()).slice(-2) : null), ki: KI.status() });
       if (p === '/api/ki/entwerfen') return ok({ text: await KI.entwerfen(b.stichpunkte, await kontext()), ki: KI.status() });
       if (p === '/api/ki/antwort') { const l = await kontext(); if (!l.length) throw fehler(400, 'Keine Mail gewählt'); return ok({ text: await KI.antwort(l, await stilProben(l), String(b.vorgabe || '').slice(0, 600)), ki: KI.status() }); }
+      if (p === '/api/ki/assistent') { if (!Array.isArray(b.verlauf) || !b.verlauf.length) throw fehler(400, 'Frage fehlt'); return ok(await AS.frage(b.verlauf.slice(-20))); }
       if (p === '/api/ki/aufraeumen') return ok({ ...(await kiAufraeumen(String(b.box || 'alle'), u)), ki: KI.status() });
     }
+    // Nextcloud/Wolke (2.13.0)
+    if (p === '/api/wolke/liste') return ok(await WO.liste(s, u.searchParams.get('pfad') || '/'));
+    if (p === '/api/wolke/anhang' && M === 'POST') { const b = await koerper(req); return ok(await WO.alsAnhang(s, String(b.pfad || ''))); }
+    if (p === '/api/wolke/teilen' && M === 'POST') { const b = await koerper(req); return ok(await WO.teilen(s, String(b.pfad || ''), Math.min(365, Math.max(0, +b.tage || 0)))); }
+    if (p === '/api/wolke/ordner' && M === 'POST') { const b = await koerper(req); const pf = WO.pfadSauber(b.pfad); await WO.ordnerNeu(s, pf); return ok(await WO.liste(s, pf)); }
+    if (p === '/api/wolke/gross' && M === 'POST') { if (!WO.da(s)) throw fehler(400, 'Dafür bitte mit dem Nextcloud-Konto anmelden'); return ok(await WO.grossAlsLink(s, req, String(u.searchParams.get('name') || 'Datei').slice(0, 180), String(u.searchParams.get('typ') || 'application/octet-stream').slice(0, 100), Math.min(365, +u.searchParams.get('tage') || 30))); }
+    if (p === '/api/wolke/ablegen' && M === 'POST') { const b = await koerper(req); const ordner = WO.pfadSauber(b.ordner); const l = await WO.mailAblegen(s, +b.id, { pdf: !!b.pdf, teile: Array.isArray(b.teile) ? b.teile.map(String).slice(0, 50) : [], ordner }); S.einstellungSetzen('wolkeOrdner', ordner); return ok({ dateien: l, ordner }); }
+    if ((m = /^\/api\/mailpdf\/(\d+)$/.exec(p))) { const b = await mailPdf(+m[1]); res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': b.length, 'Cache-Control': 'private, no-store', 'Content-Disposition': `${u.searchParams.has('laden') ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(dateiname(+m[1]))}` }); return res.end(b); }
+    // Absenderbild (2.13.0): Kontaktfoto, BIMI oder Seiten-Symbol; 404 = keins (der Browser merkt sich das einen Tag)
+    if (p === '/api/absenderbild') {
+      const b = S.einstellung('absenderbilder') === false ? null : await AB2.holen(u.searchParams.get('a'), s).catch(() => null);
+      if (!b?.daten) { res.writeHead(404, { 'Cache-Control': 'private, max-age=86400' }); return res.end(); }
+      res.writeHead(200, { 'Content-Type': b.typ, 'Content-Length': b.daten.length, 'Cache-Control': 'private, max-age=86400', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" }); return res.end(b.daten);
+    }
+    // Einladung beantworten (2.13.0): erzeugt nur die .ics-Antwort für das Schreibfenster, sendet nichts
+    if ((m = /^\/api\/einladung\/(\d+)\/antwort$/.exec(p)) && M === 'POST') {
+      const b = await koerper(req); const ml = S.eine('SELECT * FROM mails WHERE id=?', +m[1]); if (!ml) throw fehler(404, 'Mail fehlt');
+      const i = await A.inhalt(+m[1]); const k = S.eine('SELECT * FROM konten WHERE id=?', ml.konto);
+      const eigene = [k.adresse, ...JSON.parse(k.aliasse || '[]').map(a => a.adresse)]; const an = [...JSON.parse(ml.an || '[]'), ...JSON.parse(ml.cc || '[]')].map(a => a.adresse);
+      const adresse = eigene.find(a => an.includes(a)) || k.adresse;
+      return ok(await EI.antwort(+m[1], JSON.parse(i.anhaenge || '[]'), String(b.status), { adresse, name: k.anzeigename }));
+    }
+    // Vertraute Absender (Phishing-Hinweise, 2.13.0)
+    if (p === '/api/vertraut' && M === 'GET') return ok({ liste: PH.liste() });
+    if (p === '/api/vertraut' && M === 'POST') { const b = await koerper(req); const muster = PH.setzen(b.muster, b.an !== false); return ok({ muster, liste: PH.liste() }); }
+    // Regeln (2.13.0)
+    if (p === '/api/regeln' && M === 'GET') return ok({ regeln: RG.liste(), protokoll: RG.protokoll() });
+    if (p === '/api/regeln' && M === 'POST') { const b = await koerper(req); const id = RG.speichern(b); return ok({ id, regeln: RG.liste() }); }
+    if (p === '/api/regeln/vorschau' && M === 'POST') return ok(await RG.vorschau(await koerper(req)));
+    if (p === '/api/regeln/reihe' && M === 'POST') { const b = await koerper(req); RG.reihenfolge(zahlen(b.ids, 200)); return ok({ regeln: RG.liste() }); }
+    if ((m = /^\/api\/regeln\/(\d+)$/.exec(p)) && M === 'DELETE') { RG.entfernen(+m[1]); return ok({ regeln: RG.liste() }); }
+    if ((m = /^\/api\/regeln\/(\d+)\/aktiv$/.exec(p)) && M === 'POST') { const b = await koerper(req); RG.umschalten(+m[1], !!b.aktiv); return ok({ regeln: RG.liste() }); }
+    if ((m = /^\/api\/regeln\/(\d+)\/anwenden$/.exec(p)) && M === 'POST') { const r = await RG.jetztAnwenden(+m[1]); return ok({ ...r, zaehler: zaehler(), regeln: RG.liste() }); }
     // Mitteilungen
     if (p === '/api/push/abo' && M === 'POST') { const b = await koerper(req); P.abonnieren(b.abo, b.geraet); return ok(); }
     if (p === '/api/push/test' && M === 'POST') { await P.melden({ titel: 'Post', text: 'Mitteilungen sind eingeschaltet.', url: '/' }, { immer: true }); return ok(); }

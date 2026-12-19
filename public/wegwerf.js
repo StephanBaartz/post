@@ -116,8 +116,7 @@ export function codesFinden(betreff, text) {
   const q = `${betreff || ''}\n${text || ''}`, aus = [];
   for (const m of q.matchAll(/(?<![\w.,:/€$-])(\d{4,8}|\d{3}[ -]\d{3})(?![\w,:/%€$-]|\.\d)/g)) {
     const w = m[1].replace(/[ -]/g, ''), nah = CODE_NAH.test(q.slice(Math.max(0, m.index - 80), m.index + m[0].length + 20));
-    if (w.length === 4 && (!nah || (+w >= 1990 && +w <= 2099))) continue;
-    if (!nah && w.length >= 7) continue;
+    if (!nah || (w.length === 4 && +w >= 1990 && +w <= 2099)) continue;   // nur mit „Code“, „PIN“ o. ä. in der Nähe (sonst Rechnungs-/Bestellnummern)
     if (!aus.includes(w)) aus.push(w);
   }
   for (const m of q.matchAll(/(?<![\w-])([A-Z0-9]{5,8})(?![\w-])/g)) {

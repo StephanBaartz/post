@@ -1,6 +1,6 @@
 // Post – Dienst-Arbeiter: App-Hülle zwischenspeichern, Mitteilungen anzeigen
 const V = 'post-__V__';
-const HUELLE = ['/', '/app.css?v=__V__', '/app.js', '/hilfen.js', '/schreiben.js', '/einstellungen.js', '/betrachter.js', '/wegwerf.js', '/thema.js?v=__V__', '/icons/post.svg'];
+const HUELLE = ['/', '/app.css?v=__V__', '/app.js', '/hilfen.js', '/schreiben.js', '/einstellungen.js', '/betrachter.js', '/wegwerf.js', '/regeln.js', '/wolke.js', '/assistent.js', '/extras.js', '/thema.js?v=__V__', '/icons/post.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(HUELLE)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('post-') && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

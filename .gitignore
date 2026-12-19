@@ -3,3 +3,4 @@ daten/
 test/daten/
 __pycache__/
 *.pyc
+test/bilder-*/
