@@ -324,7 +324,7 @@ function listeGeruest() {
   ziehenZumAktualisieren(rollt);
   li.replaceChildren(
     el('div', { class: 'kopf' },
-      el('button', { class: 'knopf nur-schmal', title: 'Postfächer', onclick: () => { if (schmal()) location.hash = '#postfaecher'; else html().classList.toggle('sl-offen'); } }, sym(schmal() ? 'zurueck' : 'menu'), schmal() ? el('span', { class: 'knopf-text', text: 'Postfächer' }) : null),
+      el('button', { class: 'knopf nur-schmal', title: 'Postfächer', onclick: () => { if (schmal()) location.hash = '#postfaecher'; else html().classList.toggle('sl-offen'); }   /* Telefon: Zurück führt zur Postfächer-Übersicht (Wunsch 20.12.); die Auswahl gibt es über den Titel */ }, sym(schmal() ? 'zurueck' : 'menu'), schmal() ? el('span', { class: 'knopf-text', text: 'Postfächer' }) : null),
       el('div', { class: 'kopf-titel' }, titel, unter),
       el('div', { class: 'werkzeug' },
         Z.start.ki?.da && Z.start.einstellungen.kiAn ? knopf('funken', 'Claude fragen', () => assistentOeffnen(), 'grau ki-kopf') : null,
@@ -346,11 +346,11 @@ function listeGeruest() {
   ausgangZeigen();
 }
 // Postfach wechseln, ohne erst zurück zu „Postfächer“ (18.12.2026, Klickweg: oft Liste → Postfächer → Liste)
-function postfachWahl(anker) {
+function postfachWahl(anker, mitUebersicht = false) {   // mitUebersicht: Telefon-Knopf „Postfächer“ öffnet die Auswahl (20.12.2026), die ganze Seite bleibt erreichbar
   const s = Z.start, z = s.zaehler || {};
   const echte = s.konten.filter(k => k.anbieter !== 'wegwerf');
   const p = (b, name, symbol, zahl) => ({ text: name, sym: Z.box === b ? 'haken' : symbol, klein: zahl ? String(zahl) : '', fn: () => { location.hash = '#b/' + b; } });
-  const punkte = [p('alle', 'Alle Eingänge', 'eingang', z.alle)];
+  const punkte = [...(mitUebersicht ? [{ text: 'Alle Postfächer & Konten', sym: 'menu', fn: () => { location.hash = '#postfaecher'; } }, '-'] : []), p('alle', 'Alle Eingänge', 'eingang', z.alle)];
   if (echte.length > 1) for (const k of echte) { const e = s.ordner.find(o => o.konto === k.id && o.rolle === 'inbox'); punkte.push(p('eingang:' + k.id, k.bezeichnung || k.adresse, 'eingang', e?.ungelesen)); }
   punkte.push('-', p('ungelesen', 'Ungelesen', 'punkt', z.alle), p('markiert', 'Markiert', 'fahne', z.markiert), p('vip', 'VIP', 'stern', z.vip), p('heute', 'Heute', 'heute', z.heute));
   if (z.spaeter) punkte.push(p('spaeter', 'Später', 'wecker', z.spaeter));

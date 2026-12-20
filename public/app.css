@@ -1040,7 +1040,7 @@ html.zieht-spalte iframe { pointer-events: none; }
   .li > .kopf > .kopf-titel { grid-area: 1 / 1 / 2 / -1; order: 0; padding: 12px 18px 4px; }
   .li > .such-hinweis { grid-row: 2; } .li > .wegwerf-kopf { grid-row: 3; } .li > .kats { grid-row: 4; padding-top: 8px; }
   .li > .rollt { grid-row: 5; min-height: 0; } .li > .ausgang-leiste { grid-row: 6; } .li > .auswahl-leiste { grid-row: 7; }
-  .li::after, .sl::after { content: ''; grid-column: 1 / -1; background: var(--glas); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-top: 1px solid var(--glas-rand); }
+  .li::after { content: ''; grid-column: 1 / -1; background: var(--glas); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-top: 1px solid var(--glas-rand); }
   .li::after { grid-row: 8; }
   .li > .kopf > .knopf.nur-schmal, .li > .suchfeld, .li > .kopf > .werkzeug { grid-row: 8; z-index: 1; align-self: center; margin-top: 8px; margin-bottom: calc(8px + var(--sicher-u)); }
   .li > .kopf > .knopf.nur-schmal { grid-column: 1; margin-left: 6px; } .li > .kopf > .knopf.nur-schmal .knopf-text { display: none; }
@@ -1052,16 +1052,8 @@ html.zieht-spalte iframe { pointer-events: none; }
   .li:has(> .suchfeld input:focus) > .suchfeld { grid-column: 1 / -1; margin-left: 12px; margin-right: 12px; }
   #li.waehlt::after, #li.waehlt > .suchfeld, #li.waehlt > .kopf > .knopf.nur-schmal, #li.waehlt > .kopf > .werkzeug { display: none; }
 
-  .sl { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; }
-  .sl > * { grid-column: 1 / -1; min-width: 0; }
-  .sl > .sl-kopf { display: contents; }
-  .sl > .sl-kopf > h2 { grid-area: 1 / 1 / 2 / -1; padding: 12px 20px 8px; margin: 0; }
-  .sl > .rollt { grid-row: 2; min-height: 0; }
-  .sl::after { grid-row: 3; }
-  .sl > .sl-kopf > .sl-suche-unten, .sl > .sl-kopf > .werkzeug { grid-row: 3; z-index: 1; align-self: center; margin-top: 8px; margin-bottom: calc(8px + var(--sicher-u)); }
-  .sl > .sl-kopf > .sl-suche-unten { grid-column: 1; margin-left: 14px; margin-right: 8px; width: auto; }
-  .sl > .sl-kopf > .werkzeug { grid-column: 2; margin-right: 12px; }
-  .sl-liste > .sl-suche { display: none; }
+  /* Postfächer-Übersicht bleibt wie vor 2.14 (Wunsch 20.12.): Suche oben in der Liste, Knöpfe oben */
+  .sl-suche-unten { display: none !important; }
 
   /* Geöffnete Mail: Zurück und Blättern liegen in der Leiste unten, der Kopf oben entfällt */
   .le:has(> .le-leiste) > .kopf { display: none; }

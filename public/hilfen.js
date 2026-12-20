@@ -1,7 +1,20 @@
 // Post – kleine Bausteine: Anfragen, Elemente, Symbole, Menüs, Blätter, Meldungen, Zeitformate
 // Leere Teile (null/false) beim Einsetzen überspringen, sonst stünde „null“ als Text da
 for (const P0 of [Element.prototype, DocumentFragment.prototype]) for (const f of ['append', 'replaceChildren', 'prepend']) { const o = P0[f]; P0[f] = function (...k) { return o.apply(this, k.filter(x => x != null && x !== false)); }; }
-export async function api(weg, { methode, daten, roh, signal } = {}) {
+// Lesende Abfragen, die sonst sofort antworten: hängt eine länger als ein paar Sekunden (Mac nach dem Aufwachen, Verbindung tot),
+// wird sie abgebrochen und einmal neu gesendet (20.12.2026, Klickweg: 230 Hänger am Mac, Server nie langsam). Nur GET, nie Senden/Ändern.
+const NEU_SENDEN = [[/^\/api\/(zaehler|liste|start)(\?|$)/, 4000], [/^\/api\/faden\//, 4000], [/^\/api\/mail\//, 10000]];
+export async function api(weg, opt = {}) {
+  const m0 = opt.methode || (opt.daten !== undefined || opt.roh ? 'POST' : 'GET');
+  const frist = m0 === 'GET' && !opt.signal && !opt.zweiter ? NEU_SENDEN.find(([re]) => re.test(weg))?.[1] : null;
+  if (!frist) return apiEinmal(weg, opt);
+  const ab = new AbortController(); let abgelaufen = false;
+  const uhr = setTimeout(() => { abgelaufen = true; ab.abort(); }, frist);
+  try { return await apiEinmal(weg, { ...opt, signal: ab.signal }); }
+  catch (e) { if (!abgelaufen) throw e; return apiEinmal(weg, { ...opt, zweiter: true }); }
+  finally { clearTimeout(uhr); }
+}
+async function apiEinmal(weg, { methode, daten, roh, signal } = {}) {
   const m = methode || (daten !== undefined || roh ? 'POST' : 'GET');
   const r = await fetch(weg, { method: m, signal, headers: { ...(m !== 'GET' ? { 'X-Post': '1' } : {}), ...(daten !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: roh ?? (daten !== undefined ? JSON.stringify(daten) : undefined) });
   // Sitzung abgelaufen: Anmeldeseite zeigen (kein Neuladen in Schleife – beim Start fängt app.js den 401 selbst ab)
