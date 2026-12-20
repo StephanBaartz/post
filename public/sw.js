@@ -10,8 +10,9 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data.json(); } catch { d = { titel: 'Post', text: e.data?.text() || '' }; }
-  if (d.anzahl != null) { try { self.navigator.setAppBadge?.(d.anzahl); } catch {} }
-  e.waitUntil(self.registration.showNotification(d.titel || 'Post', { body: d.text || '', tag: d.tag, data: { url: d.url || '/' }, icon: '/icons/post-192.png', badge: '/icons/post-192.png' }));
+  // Zahl der ungelesenen Mails ans App-Symbol (iPhone: sichtbar, sobald Mitteilungen erlaubt sind). Beides abwarten, sonst beendet das System die Arbeit zu früh.
+  const zahl = d.anzahl != null && self.navigator.setAppBadge ? (d.anzahl > 0 ? self.navigator.setAppBadge(d.anzahl) : self.navigator.clearAppBadge()).catch(() => {}) : Promise.resolve();
+  e.waitUntil(Promise.all([zahl, self.registration.showNotification(d.titel || 'Post', { body: d.text || '', tag: d.tag, data: { url: d.url || '/' }, icon: '/icons/post-192.png', badge: '/icons/post-192.png' })]));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

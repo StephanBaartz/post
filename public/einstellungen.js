@@ -1,6 +1,6 @@
 // Post – Einstellungen und Konto-Assistent (Adresse + Passwort, Server erkennt Post selbst)
 import { api, el, sym, blatt, fragen, meldung, fehler, avatarFarbe, initialen } from './hilfen.js';
-import { Z, neuLaden, themaSetzen, symbolWaehlen, SL_TEILE, slEinstellung, slReihe, slSetzen } from './app.js';
+import { Z, neuLaden, themaSetzen, symbolWaehlen, SL_TEILE, slEinstellung, slReihe, slSetzen, geraet } from './app.js';
 import { regelnBereich } from './regeln.js';
 
 const FARBEN = ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa', '#ffcc00', '#a2845e'];
@@ -401,7 +401,7 @@ export function einstellungen(bereich = 'konten', kontoId) {
           if (await Notification.requestPermission() !== 'granted') throw new Error('Mitteilungen wurden nicht erlaubt');
           const raw = Uint8Array.from(atob(Z.start.push.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
           abo = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
-          await api('/api/push/abo', { daten: { abo: abo.toJSON(), geraet: navigator.userAgent.slice(0, 100) } });
+          await api('/api/push/abo', { daten: { abo: abo.toJSON(), geraet: geraet + '|' + navigator.userAgent.slice(0, 100) } });
           meldung('Mitteilungen eingeschaltet');
         } else { await api('/api/push/abo', { daten: { abo: abo.toJSON(), geraet: navigator.userAgent.slice(0, 100) } }); await api('/api/push/test', { daten: {} }); meldung('Test-Mitteilung gesendet (kommt nur, wenn Post gerade nicht offen ist)', { dauer: 5000 }); }
       } catch (e) { fehler(e); }
@@ -409,7 +409,8 @@ export function einstellungen(bereich = 'konten', kontoId) {
     };
     inhalt.replaceChildren(einst('Neue Mails melden', null, el('div', {}, k)), stand,
       einst(Z.start.schueler ? 'Nur VIP und Schüler/Eltern melden' : 'Nur VIP melden', 'Sonst kommt jede neue Mail (außer Newslettern und stummgeschalteten Unterhaltungen)', schalter('mitteilungenNurVip')),
-      el('p', { class: 'anhang-groesse', style: { marginTop: '12px', lineHeight: '1.5' }, text: 'Push kommt sofort: Post wartet auf jedem Konto mit IMAP IDLE auf neue Mails. Solange Post auf einem Gerät offen ist, bleibt das Telefon still. Je Konto abschaltbar unter Konten.' }));
+      el('p', { class: 'anhang-groesse', style: { marginTop: '12px', lineHeight: '1.5' }, text: 'Push kommt sofort: Post wartet auf jedem Konto mit IMAP IDLE auf neue Mails. Das Gerät, auf dem Post gerade offen ist, bleibt still. Je Konto abschaltbar unter Konten.' }),
+      el('p', { class: 'anhang-groesse', style: { marginTop: '10px', lineHeight: '1.5' }, text: 'Zahl am App-Symbol: Mit eingeschalteten Mitteilungen zeigt das Symbol von Post die Zahl der ungelesenen Mails. Wer am iPhone nur die Zahl will, schaltet in den iPhone-Einstellungen unter Mitteilungen → Post alles außer „Kennzeichen“ ab.' }));
     pruefen();
   }
   async function kontakte() {

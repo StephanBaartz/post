@@ -12,7 +12,7 @@ import { warnKarte, linksPruefen, einladungKarte, absenderBild, spaltenZiehbar, 
 export const Z = { start: null, box: 'alle', kat: '', mails: [], vor: 0, weiter: false, nachladen: null, offen: null, auswahl: new Set(), waehlt: false, suche: '', laedt: false, faden: [], nur: '', letzteWahl: null };
 const $ = s => document.querySelector(s);
 const schmal = () => innerWidth <= 700;
-const geraet = (() => { try { let g = localStorage.getItem('post.geraet'); if (!g) { g = Math.random().toString(36).slice(2, 10); localStorage.setItem('post.geraet', g); } return g; } catch { return 'ohne'; } })();
+export const geraet = (() => { try { let g = localStorage.getItem('post.geraet'); if (!g) { g = Math.random().toString(36).slice(2, 10); localStorage.setItem('post.geraet', g); } return g; } catch { return 'ohne'; } })();
 
 // ---------- Start ----------
 async function los() {
@@ -245,7 +245,7 @@ function seitenleiste() {
         el('button', { class: 'knopf schreib-knopf', title: 'Neue E-Mail (N)', onclick: () => schreiben({}) }, sym('neu', 18)))),
     el('div', { class: 'rollt' }, liste));
   sl.querySelector('.rollt').scrollTop = scroll;
-  try { navigator.setAppBadge?.(z.alle || 0); } catch {}
+  try { if (z.alle) navigator.setAppBadge?.(z.alle)?.catch?.(() => {}); else navigator.clearAppBadge?.()?.catch?.(() => {}); } catch {}   // Zahl am App-Symbol
   document.title = z.alle ? `Post (${z.alle})` : 'Post';
 }
 export const SL_TEILE = [['kacheln', 'Große Kacheln (Rechner)'], ['konten', 'Konten'], ['postfaecher', 'Postfächer'], ['alleKonten', 'Alle Konten'], ['muellmail', 'Müllmail']];
@@ -1116,6 +1116,8 @@ function sichtbarMelden() {
   const melden = () => api('/api/sichtbar', { daten: { geraet, an: document.visibilityState === 'visible' } }).catch(() => {});
   document.addEventListener('visibilitychange', () => { melden(); if (document.visibilityState === 'visible') { if (es?.readyState === 2) verbindenLive(); api('/api/zaehler').then(r => { Object.assign(Z.start, r); seitenleiste(); listeLaden(false, true); }).catch(() => {}); } });
   setInterval(() => { if (document.visibilityState === 'visible') melden(); }, 30000); melden();
+  // Bestehende Anmeldung für Mitteilungen mit der Gerätekennung verknüpfen (damit nur das Gerät schweigt, auf dem Post offen ist)
+  try { navigator.serviceWorker?.ready.then(r => r.pushManager?.getSubscription()).then(abo => { if (abo) api('/api/push/abo', { daten: { abo: abo.toJSON(), geraet: geraet + '|' + navigator.userAgent.slice(0, 100) } }).catch(() => {}); }).catch(() => {}); } catch {}
 }
 
 // ---------- Tasten ----------
