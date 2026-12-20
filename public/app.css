@@ -1030,3 +1030,43 @@ html.zieht-spalte iframe { pointer-events: none; }
 @media (min-width: 701px) { .sl-kopf { padding-right: 10px; } .sl-kopf .werkzeug { gap: 4px; flex: none; } .sl-kopf h2 { font-size: 23px; min-width: 0; } .ww-kopf { padding: 0 8px; } }
 @media (min-width: 701px) { .sl-kopf h2 { white-space: nowrap; } .sl-kopf .ww-kopf { font-size: 0 !important; gap: 0 !important; width: 30px; padding: 0 !important; justify-content: center; } .sl-kopf .ww-kopf svg { width: 15px; height: 15px; } }
 .sl-kopf .sl-stand { flex: none; }
+
+/* 2.14: Am Telefon liegt alles Bedienbare unten in Daumennähe – Zurück, Suche und Werkzeug. Oben bleibt nur der Titel.
+   Die Köpfe werden dafür aufgelöst (display: contents) und ihre Teile im Raster der Spalte neu gesetzt. */
+@media (max-width: 700px) {
+  .li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto auto; }
+  .li > * { grid-column: 1 / -1; min-width: 0; }
+  .li > .kopf { display: contents; }
+  .li > .kopf > .kopf-titel { grid-area: 1 / 1 / 2 / -1; order: 0; padding: 12px 18px 4px; }
+  .li > .such-hinweis { grid-row: 2; } .li > .wegwerf-kopf { grid-row: 3; } .li > .kats { grid-row: 4; padding-top: 8px; }
+  .li > .rollt { grid-row: 5; min-height: 0; } .li > .ausgang-leiste { grid-row: 6; } .li > .auswahl-leiste { grid-row: 7; }
+  .li::after, .sl::after { content: ''; grid-column: 1 / -1; background: var(--glas); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-top: 1px solid var(--glas-rand); }
+  .li::after { grid-row: 8; }
+  .li > .kopf > .knopf.nur-schmal, .li > .suchfeld, .li > .kopf > .werkzeug { grid-row: 8; z-index: 1; align-self: center; margin-top: 8px; margin-bottom: calc(8px + var(--sicher-u)); }
+  .li > .kopf > .knopf.nur-schmal { grid-column: 1; margin-left: 6px; } .li > .kopf > .knopf.nur-schmal .knopf-text { display: none; }
+  .li > .suchfeld { grid-column: 2; margin-left: 2px; margin-right: 2px; }
+  .li > .kopf > .werkzeug { grid-column: 3; margin-right: 6px; gap: 0; }
+  .li > .schweb-knopf { bottom: calc(78px + var(--sicher-u)); }
+  /* Beim Tippen gehört die ganze Leiste der Suche */
+  .li:has(> .suchfeld input:focus) > .kopf > .knopf.nur-schmal, .li:has(> .suchfeld input:focus) > .kopf > .werkzeug, .li:has(> .suchfeld input:focus) > .schweb-knopf { display: none; }
+  .li:has(> .suchfeld input:focus) > .suchfeld { grid-column: 1 / -1; margin-left: 12px; margin-right: 12px; }
+  #li.waehlt::after, #li.waehlt > .suchfeld, #li.waehlt > .kopf > .knopf.nur-schmal, #li.waehlt > .kopf > .werkzeug { display: none; }
+
+  .sl { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .sl > * { grid-column: 1 / -1; min-width: 0; }
+  .sl > .sl-kopf { display: contents; }
+  .sl > .sl-kopf > h2 { grid-area: 1 / 1 / 2 / -1; padding: 12px 20px 8px; margin: 0; }
+  .sl > .rollt { grid-row: 2; min-height: 0; }
+  .sl::after { grid-row: 3; }
+  .sl > .sl-kopf > .sl-suche-unten, .sl > .sl-kopf > .werkzeug { grid-row: 3; z-index: 1; align-self: center; margin-top: 8px; margin-bottom: calc(8px + var(--sicher-u)); }
+  .sl > .sl-kopf > .sl-suche-unten { grid-column: 1; margin-left: 14px; margin-right: 8px; width: auto; }
+  .sl > .sl-kopf > .werkzeug { grid-column: 2; margin-right: 12px; }
+  .sl-liste > .sl-suche { display: none; }
+
+  /* Geöffnete Mail: Zurück und Blättern liegen in der Leiste unten, der Kopf oben entfällt */
+  .le:has(> .le-leiste) > .kopf { display: none; }
+  .le:has(> .le-leiste) > .rollt { padding-top: 6px; }
+  .le-leiste { justify-content: space-between; padding-left: 4px; padding-right: 4px; }
+  .le-leiste .knopf { min-width: 42px; }
+  html.tastatur { --sicher-u: 0px; }
+}

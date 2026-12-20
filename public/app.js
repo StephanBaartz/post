@@ -41,7 +41,7 @@ function oberflaecheStarten() {
   aufbauen();
   if (!Z.start.konten.length) willkommen();
   verbindenLive();
-  sichtbarMelden();
+  sichtbarMelden(); tastaturFolgen();
   navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.url) { location.hash = e.data.url.replace(/^\/?#?/, '#'); } });
   window.addEventListener('hashchange', route);
   route();
@@ -158,7 +158,8 @@ function seitenleiste() {
   const liste = el('div', { class: 'sl-liste' });
 
   // Suche
-  liste.append(el('button', { class: 'sl-suche', onclick: () => { if (Z.box !== 'alle') geh('alle'); else { html().dataset.ebene = 'li'; if (location.hash === '#postfaecher') history.back(); } setTimeout(() => document.querySelector('.suchfeld input')?.focus(), 350); } }, sym('suche', 17), 'Suchen'));
+  const zurSuche = () => { if (Z.box !== 'alle') geh('alle'); else { html().dataset.ebene = 'li'; if (location.hash === '#postfaecher') history.back(); } setTimeout(() => document.querySelector('.suchfeld input')?.focus(), 350); };
+  liste.append(el('button', { class: 'sl-suche', onclick: zurSuche }, sym('suche', 17), 'Suchen'));
   const telefon = schmal();
   // Am Rechner: vier große Kacheln. Am Telefon stehen stattdessen die Konten ganz oben.
   const kachel = (b, name, symbol, farbe, zahl) => el('button', { class: 'kachel' + (Z.box === b ? ' an' : ''), onclick: () => geh(b) },
@@ -238,6 +239,7 @@ function seitenleiste() {
   const standText = { gut: 'Live verbunden – neue Mails kommen sofort', wartet: 'Verbindung wird aufgebaut …', fehler: 'Ein Konto hat ein Problem' }[stand] || '';
   sl.replaceChildren(
     el('div', { class: 'sl-kopf' }, el('h2', {}, 'Postfächer', stand ? el('span', { class: 'sl-stand ' + stand, title: standText, onclick: () => meldung(standText) }) : null),
+      el('button', { class: 'sl-suche sl-suche-unten nur-handy', onclick: zurSuche }, sym('suche', 17), 'Suchen'),   // am Telefon liegt die Suche in der Leiste unten
       el('div', { class: 'werkzeug' },
         s.ausgang?.length || offlineListe().length ? el('button', { class: 'taste klein', text: `${(s.ausgang?.length || 0) + offlineListe().length} im Ausgang`, onclick: ausgangBlatt }) : null,
         el('button', { class: 'taste klein ww-kopf', title: 'Neue Wegwerf-Adresse erzeugen', onclick: () => neueAdresse() }, sym('plus', 13), 'Adresse'),
@@ -714,11 +716,14 @@ function lesekopf(m) {
 }
 // iPhone: Aktionen unten in Daumennähe
 function leseLeiste(m) {
+  const blaettern = r => { const n = naechsteMail(r); if (n) location.replace('#m/' + n.id); };
   return el('div', { class: 'le-leiste' },
+    knopf('zurueck', 'Zurück zu ' + boxName(Z.box), () => { if (history.length > 1 && location.hash.startsWith('#m/')) history.back(); else location.hash = '#b/' + Z.box; }, 'grau le-zurueck'),
     knopf('papierkorb', 'Löschen', () => aktion(fadenIds(), 'loeschen'), 'grau'),
     m.rolle !== 'archive' ? knopf('archiv', 'Archivieren', () => aktion(fadenIds(), 'archiv'), 'grau') : knopf('ordner', 'Verschieben', e => verschiebenMenue(e.currentTarget, fadenIds(), m.konto), 'grau'),
     knopf('wecker', 'Später erinnern', e => spaeterMenue(e.currentTarget, m), 'grau'),
     knopf('antworten', 'Antworten', () => antworten(Z.faden[Z.faden.length - 1]?.id || m.id, 'antwort')),
+    knopf('hoch', 'Vorige E-Mail', () => blaettern(-1), naechsteMail(-1) ? 'grau' : 'grau aus'), knopf('runter', 'Nächste E-Mail', () => blaettern(1), naechsteMail(1) ? 'grau' : 'grau aus'),
     knopf('mehr', 'Mehr', e => mehrMenue(e.currentTarget, m), 'grau'));
 }
 async function antworten(id, art) { try { schreiben({ art, mail: await api('/api/mail/' + id) }); } catch (e) { fehler(e); } }
@@ -1111,6 +1116,13 @@ function verbindenLive() {
   es.addEventListener('mails', neu); es.addEventListener('konto', neu); es.addEventListener('gesendet', neu);
   es.addEventListener('neu', neu);
   es.addEventListener('sendefehler', e => { neu(); fehler(new Error('Senden fehlgeschlagen: ' + (JSON.parse(e.data).fehler || ''))); });
+}
+// Tastatur am Telefon: Die App endet über der Tastatur, damit die Leiste unten (mit der Suche) sichtbar bleibt.
+function tastaturFolgen() {
+  const v = window.visualViewport; if (!v) return;
+  const passen = () => { const app = document.getElementById('app'); const offen = schmal() && innerHeight - v.height > 120;
+    app.style.height = offen ? v.height + 'px' : ''; app.style.top = offen ? v.offsetTop + 'px' : ''; app.style.bottom = offen ? 'auto' : ''; html().classList.toggle('tastatur', offen); };
+  v.addEventListener('resize', passen); v.addEventListener('scroll', passen);
 }
 function sichtbarMelden() {
   const melden = () => api('/api/sichtbar', { daten: { geraet, an: document.visibilityState === 'visible' } }).catch(() => {});
